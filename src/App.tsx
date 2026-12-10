@@ -12,6 +12,7 @@ import { MockPage } from '@/client/pages/MockPage';
 import { HomePage } from '@/client/pages/HomePage';
 import { PracticePage } from '@/client/pages/PracticePage';
 import { RecognizePage } from '@/client/pages/RecognizePage';
+import { ListenPage } from '@/client/pages/ListenPage';
 import { EnvelopePage } from '@/client/pages/EnvelopePage';
 import { ConceptPage, ConceptTrackPage, ConceptLessonPage } from '@/client/pages/ConceptPage';
 import { StoriesPage } from '@/client/pages/StoriesPage';
@@ -89,6 +90,7 @@ function App() {
               <Route path="/practice" element={<PracticePage />} />
               <Route path="/grind" element={<GrindPage />} />
               <Route path="/recognize" element={<RecognizePage />} />
+              <Route path="/listen" element={<ListenPage />} />
               <Route path="/envelope" element={<EnvelopePage />} />
               {/* Phase H3: the daily concept rep, and the AI-systems track. */}
               <Route path="/concept" element={<ConceptPage />} />

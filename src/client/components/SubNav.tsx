@@ -21,7 +21,7 @@ export interface SubNavItem {
 export const PRACTICE_SUBNAV: readonly SubNavItem[] = [
   { to: '/grind', label: 'Daily grind' },
   { to: '/manual', label: 'Pick a problem' },
-  { to: '/practice', label: 'Drills', alsoActiveOn: ['/recognize', '/envelope', '/concept', '/stories'] },
+  { to: '/practice', label: 'Drills', alsoActiveOn: ['/recognize', '/listen', '/envelope', '/concept', '/stories'] },
 ];
 
 export const LEARN_SUBNAV: readonly SubNavItem[] = [

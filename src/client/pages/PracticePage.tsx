@@ -5,12 +5,13 @@
 // the drills keep their own routes (Today's steps deep-link straight to them).
 
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookMarked, Calculator, Dumbbell, Mic, ScanSearch } from 'lucide-react';
+import { ArrowRight, BookMarked, Calculator, Dumbbell, Ear, Mic, ScanSearch } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useStoryBankEnabled } from '@/client/lib/integrations';
 
 export const DRILLS: readonly { to: string; label: string; line: string; icon: LucideIcon }[] = [
   { to: '/recognize', label: 'Recognize', line: 'Read a problem, name its pattern. Five cards.', icon: ScanSearch },
+  { to: '/listen', label: 'Listen', line: 'Say or paste a problem; get help at the level you choose.', icon: Ear },
   { to: '/envelope', label: 'Envelope', line: 'Quick back-of-the-envelope math reps.', icon: Calculator },
   { to: '/concept', label: 'Concept rep', line: 'Explain one concept out loud, then see how it went.', icon: BookMarked },
   { to: '/stories', label: 'Story forge', line: 'Draft a behavioral story by voice.', icon: Mic },

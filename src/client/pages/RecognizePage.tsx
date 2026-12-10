@@ -516,7 +516,7 @@ export function RecognizePage() {
             <p className="text-sm leading-relaxed text-muted-foreground">
               Read a problem, call the pattern, sketch the approach in a sentence or three — then see the reference
               approach and grade yourself. No code to write. Free; misses come back on a spaced schedule. Doesn't
-              count as a solve.
+              count as a solve. Rather say a problem out loud? Try <Link to="/listen" className="underline">Listen</Link>.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {RECOGNIZE_SIZES.map((n) => (

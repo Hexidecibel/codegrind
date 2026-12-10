@@ -32,7 +32,7 @@ describe('BottomTabBar', () => {
     const lit = (p: string) => { const m = current(render(p)); return m ? m[1] ?? m[2] : null; };
     expect(lit('/home')).toBe('/home');
     expect(lit('/today')).toBe('/home');
-    for (const p of ['/practice', '/recognize', '/envelope', '/concept', '/stories']) expect(lit(p), p).toBe('/practice');
+    for (const p of ['/practice', '/recognize', '/listen', '/envelope', '/concept', '/stories']) expect(lit(p), p).toBe('/practice');
     for (const p of ['/study', '/patterns', '/concepts', '/concepts/rag']) expect(lit(p), p).toBe('/study');
     expect(lit('/progress')).toBe('/progress');
     expect(lit('/mock')).toBeNull();

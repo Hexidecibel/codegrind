@@ -55,7 +55,7 @@ describe('the nav', () => {
     const tab = (path: string, href: string) => new RegExp(`<a[^>]*href="${href}"[^>]*>`).exec(render(path))?.[0] ?? '';
     expect(tab('/home', '/home')).toContain('bg-secondary');
     expect(tab('/today', '/home')).toContain('bg-secondary');
-    for (const p of ['/grind', '/manual', '/practice', '/recognize', '/envelope', '/concept', '/stories']) {
+    for (const p of ['/grind', '/manual', '/practice', '/recognize', '/listen', '/envelope', '/concept', '/stories']) {
       expect(tab(p, '/practice'), p).toContain('bg-secondary');
     }
     for (const p of ['/study', '/patterns', '/concepts', '/concepts/rag']) {

@@ -45,7 +45,7 @@ export interface PhoneTab {
 
 export const PHONE_TABS: readonly PhoneTab[] = [
   { to: '/home', label: 'Home', icon: Home, alsoActiveOn: ['/today'] },
-  { to: '/practice', label: 'Drills', icon: Dumbbell, alsoActiveOn: ['/recognize', '/envelope', '/concept', '/stories'] },
+  { to: '/practice', label: 'Drills', icon: Dumbbell, alsoActiveOn: ['/recognize', '/listen', '/envelope', '/concept', '/stories'] },
   { to: '/study', label: 'Learn', icon: BookOpen, alsoActiveOn: ['/patterns', '/concepts'] },
   { to: '/progress', label: 'Progress', icon: BarChart3 },
 ];
