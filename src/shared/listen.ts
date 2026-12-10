@@ -29,6 +29,8 @@ import { mentionsPatternName, stripPatternNames } from './pattern-leak.js';
 import { TOPICS, type Topic } from './types.js';
 
 export const LISTEN_MAX_LEVEL = 5;
+/** Live-coach calls allowed per session (client guard + server backstop). */
+export const LISTEN_LIVE_CAP = 15;
 export type ListenLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface ListenLevelMeta {
@@ -157,6 +159,8 @@ export interface ListenHintResponse {
   /** The session's running total (all calls). */
   sessionCostUsd: number;
   hintCalls: number;
+  /** Live-coach calls so far this session (of LISTEN_LIVE_CAP). */
+  liveCalls: number;
 }
 
 export interface ListenRevealRequest {

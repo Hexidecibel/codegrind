@@ -15,6 +15,7 @@ import { costOf } from '../../shared/mock.js';
 import { LANGUAGE_META } from '../../shared/languages.js';
 import {
   canNamePattern,
+  LISTEN_LIVE_CAP,
   clampLevel,
   gateHint,
   isListenTopic,
@@ -54,6 +55,9 @@ export async function hint(body: Record<string, unknown>, now = () => new Date()
   const live = body.live === true;
   const id = sessionIdOf(body.sessionId);
   if (inFlight.has(id)) throw new ListenError('A hint is already on its way.', 429);
+  if (live && (store.getSession(id)?.liveCalls ?? 0) >= LISTEN_LIVE_CAP) {
+    throw new ListenError(`The live coach is capped at ${LISTEN_LIVE_CAP} calls per problem.`, 429);
+  }
   inFlight.add(id);
   try {
     const language = getActiveLanguage();
@@ -96,6 +100,7 @@ export async function hint(body: Record<string, unknown>, now = () => new Date()
       costUsd,
       sessionCostUsd: rec.costUsd,
       hintCalls: rec.hintCalls,
+      liveCalls: rec.liveCalls,
     };
   } finally {
     inFlight.delete(id);

@@ -132,4 +132,20 @@ describe('hints', () => {
     expect(h.sessions).toHaveLength(1);
     expect(h.sessions[0].maxLevel).toBe(1);
   });
+
+  it('counts live calls and refuses the 16th live call for one problem (manual hints still work)', async () => {
+    fake.runListenHint.mockResolvedValue(answer('What repeats?'));
+    const first = (await (await post('/api/listen/hint', { transcript: PROBLEM, level: 2, live: true })).json()) as {
+      sessionId: string;
+      liveCalls: number;
+    };
+    expect(first.liveCalls).toBe(1);
+    db.prepare('UPDATE listen_sessions SET liveCalls = 15 WHERE id = ?').run(first.sessionId);
+    const r = await post('/api/listen/hint', { sessionId: first.sessionId, transcript: PROBLEM, level: 2, live: true });
+    expect(r.status).toBe(429);
+    expect(fake.runListenHint).toHaveBeenCalledTimes(1);
+    const manual = await post('/api/listen/hint', { sessionId: first.sessionId, transcript: PROBLEM, level: 2 });
+    expect(manual.status).toBe(200);
+    expect(row(first.sessionId)).toMatchObject({ hintCalls: 2, liveCalls: 15, maxLevel: 2 });
+  });
 });
