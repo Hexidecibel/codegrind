@@ -79,6 +79,12 @@ export interface LiveCoachDeps {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   config?: Partial<LiveCoachConfig>;
+  /**
+   * Text that already counts as sent when the coach is armed (default ''):
+   * only words past it are "new". The topic watch arms on a card whose
+   * problem text was already read, and must not re-check that.
+   */
+  baseline?: string;
 }
 
 export interface LiveCoach {
@@ -102,8 +108,8 @@ export function createLiveCoach(deps: LiveCoachDeps): LiveCoach {
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
 
-  let text = '';
-  let lastSentText = '';
+  let text = deps.baseline ?? '';
+  let lastSentText = text;
   let lastSentAt: number | null = null;
   let calls = 0;
   let inFlight = false;
