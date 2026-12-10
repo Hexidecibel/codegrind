@@ -135,6 +135,11 @@ const TOOL_RESULTS: Record<string, Record<string, unknown>> = {
     optimalTime: 'O(n)',
     optimalSpace: 'O(1)',
   },
+  emit_listen_hint: {
+    pattern: 'sliding-window',
+    thinkingVerdict: 'partly',
+    hint: 'Look at "without repeating": what must stay true about the characters you are holding?',
+  },
   emit_card_grade: {
     grade: 'shaky',
     why: 'Named the cache, not the invalidation.',
@@ -218,6 +223,8 @@ const llm = await import('./llm.service.js');
 const debriefLlm = await import('./llm.debrief.js');
 // The Recognize drill's optional AI check; same seam, same fixture.
 const recognizeLlm = await import('./llm.recognize.js');
+// The Listen drill's hint ladder; same seam.
+const listenLlm = await import('./llm.listen.js');
 // Phase F's automatic reviews: card grading and step reviews; same seam.
 const reviewLlm = await import('./llm.review.js');
 const envelopeLlm = await import('./llm.envelope.js');
@@ -397,6 +404,25 @@ const CAPTURED: Record<string, unknown> = {
       approach: 'Two pointers from both ends; move the smaller side. O(n) time, O(1) space.',
     })
   ),
+  runListenHint: await capture(() =>
+    listenLlm.runListenHint({
+      level: 2,
+      transcript: 'Given a string s, find the length of the longest substring without repeating characters.',
+      languageName: 'JavaScript',
+      fence: 'javascript',
+    })
+  ),
+  'runListenHint +thinking': await capture(() =>
+    listenLlm.runListenHint({
+      level: 5,
+      transcript: 'Given a string s, find the length of the longest substring without repeating characters.',
+      thinking: 'um I would check every substring and see if it has duplicates',
+      pick: 'two-pointer',
+      prior: ['What does the brute force recompute?', 'Look at "without repeating".'],
+      languageName: 'Python',
+      fence: 'python',
+    })
+  ),
   'runDebrief +carry': await capture(() =>
     debriefLlm.runDebrief({
       date: '2026-10-21',
@@ -486,8 +512,10 @@ describe('the request body of every LLM call site', () => {
     // before it ships.
     // Phase H3 adds the eighteenth and nineteenth: the concept-rep grade and
     // the AI-systems lesson (llm.concept.ts). Phase H4 the twentieth: the
-    // story-forge coach turn (llm.forge.ts).
-    expect(Object.keys(CAPTURED)).toHaveLength(22);
+    // story-forge coach turn (llm.forge.ts). The Listen hint ladder
+    // (llm.listen.ts) adds two captures of one site: level 2 bare, and level
+    // 5 with thinking, a pick and prior hints — same system and tools.
+    expect(Object.keys(CAPTURED)).toHaveLength(24);
     expect(Object.keys(GOLDEN)).toEqual(Object.keys(CAPTURED));
   });
 
@@ -503,8 +531,12 @@ describe('the request body of every LLM call site', () => {
   });
 
   it('every call reached the usage recorder exactly once, named by its tool', () => {
-    // 22 captures + nothing else: the ledger sees each call once.
-    expect(usageEvents).toHaveLength(22);
+    // 24 captures + nothing else: the ledger sees each call once.
+    expect(usageEvents).toHaveLength(24);
+    expect(usageEvents.filter((e) => e.source === 'emit_listen_hint')).toEqual([
+      { source: 'emit_listen_hint', role: 'small' },
+      { source: 'emit_listen_hint', role: 'small' },
+    ]);
     expect(usageEvents.filter((e) => e.source === 'emit_forge_turn')).toEqual([{ source: 'emit_forge_turn', role: 'workhorse' }]);
     expect(usageEvents.filter((e) => e.source === 'emit_concept_grade')).toEqual([{ source: 'emit_concept_grade', role: 'workhorse' }]);
     expect(usageEvents.filter((e) => e.source === 'emit_envelope_note')).toEqual([{ source: 'emit_envelope_note', role: 'small' }]);

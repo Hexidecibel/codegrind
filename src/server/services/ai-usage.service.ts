@@ -85,6 +85,7 @@ export function smallCallEstimateUsd(shape: { inputTokens: number; outputTokens:
 export const SMALL_CALL_SHAPES = {
   debrief: { inputTokens: 1800, outputTokens: 600 },
   recognizeCheck: { inputTokens: 1600, outputTokens: 400 },
+  listenHint: { inputTokens: 900, outputTokens: 350 },
 } as const;
 
 /** Called once at server boot. */

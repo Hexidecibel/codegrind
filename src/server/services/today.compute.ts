@@ -24,6 +24,7 @@ import { computeDayStreak } from './reflect.compute.js';
 import { cutToolCallFraming } from './llm.types.js';
 import { clipAtBoundary } from '../../shared/clip.js';
 import { envelopeLeftLabel } from '../../shared/envelope.js';
+import { countsAsWeak } from '../../shared/listen.js';
 
 // -----------------------------------------------------------------------------
 // The local day
@@ -681,6 +682,13 @@ const topicWords = (t: string) => t.replace(/-/g, ' ');
 export function missTopicsToday(input: {
   recognize: readonly { topic: string; grade: string }[];
   cards: readonly { title: string; summary: string; answer: string; lastGrade: string | null; kind: string }[];
+  /**
+   * Listen sessions (shared/listen.ts): needing help level >= 3 (the pattern
+   * had to be named for you) is the same signal as a shaky Recognize card.
+   * Ordered after Recognize, before cards. `topic` is the server's own
+   * classification; null = never classified (a level-0-only session).
+   */
+  listen?: readonly { topic: string | null; maxLevel: number }[];
 }): Topic[] {
   const valid = new Set<string>(TOPICS as readonly string[]);
   const out: Topic[] = [];
@@ -688,6 +696,7 @@ export function missTopicsToday(input: {
     if (valid.has(t) && !out.includes(t as Topic)) out.push(t as Topic);
   };
   for (const r of input.recognize) if (r.grade === 'missed' || r.grade === 'shaky') add(r.topic);
+  for (const l of input.listen ?? []) if (l.topic && countsAsWeak(l.maxLevel)) add(l.topic);
   for (const c of input.cards) {
     if (c.kind !== 'coding' || (c.lastGrade !== 'missed' && c.lastGrade !== 'shaky')) continue;
     const text = ` ${`${c.title} ${c.summary} ${c.answer}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;

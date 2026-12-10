@@ -40,6 +40,7 @@ import type {
   LlmConfigResponse,
 } from '@/shared/types';
 import type { Language } from '@/shared/languages';
+import type { ListenHintRequest, ListenHintResponse, ListenRevealRequest, ListenRevealResponse, ListenSessionRow } from '@/shared/listen';
 import type {
   MockEndEvent,
   MockEndRequest,
@@ -793,6 +794,29 @@ export function gradeRecognize(req: RecognizeGradeRequest): Promise<RecognizeGra
 /** GET /api/recognize/stats — per-pattern accuracy. Free. */
 export function getRecognizeStats(): Promise<RecognizeStats> {
   return request<RecognizeStats>('/api/recognize/stats');
+}
+
+// -----------------------------------------------------------------------------
+// Listen — practice out loud at a chosen help level
+// -----------------------------------------------------------------------------
+/** POST /api/listen/hint — ONE small model call at `level` (1-5). */
+export function listenHint(req: ListenHintRequest): Promise<ListenHintResponse> {
+  return request<ListenHintResponse>('/api/listen/hint', { method: 'POST', body: JSON.stringify(req) });
+}
+
+/** POST /api/listen/reveal — level 0: the cached primer for your pick. Free. */
+export function listenReveal(req: ListenRevealRequest): Promise<ListenRevealResponse> {
+  return request<ListenRevealResponse>('/api/listen/reveal', { method: 'POST', body: JSON.stringify(req) });
+}
+
+/** GET /api/listen/history — recent sessions. Free. */
+export function getListenHistory(): Promise<{ sessions: ListenSessionRow[] }> {
+  return request<{ sessions: ListenSessionRow[] }>('/api/listen/history');
+}
+
+/** GET /api/listen/estimate — typical cost of one hint (null = unpriced). */
+export function getListenEstimate(): Promise<{ hintEstimateUsd: number | null }> {
+  return request<{ hintEstimateUsd: number | null }>('/api/listen/estimate');
 }
 
 // ---------------------------------------------------------------------------

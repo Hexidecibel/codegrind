@@ -324,6 +324,7 @@ describe('user_version — the gate on the expensive steps', () => {
       'v2-idx-problems-slot',
       'v2-code-translations',
       'v3-problems-canonicalized',
+      'v5-listen-sessions',
     ]);
     expect(stepsFrom(db)).toEqual([]);
     expect(stepsFrom(db)).toEqual([]);
@@ -357,6 +358,8 @@ describe('user_version — the gate on the expensive steps', () => {
       'v2-idx-problems-slot',
       'v2-code-translations',
       'v3-problems-canonicalized',
+      // v5's table is missing too, and it self-detects the same way.
+      'v5-listen-sessions',
     ]);
 
     expect(hasPk(db, 'skill_state', ['topic', 'language'])).toBe(true);
@@ -944,11 +947,11 @@ describe('v3 — problems.canonicalized', () => {
     db.close();
   });
 
-  it('is a step on the way to SCHEMA_VERSION (3, then 4 for mock gap cards)', () => {
+  it('is a step on the way to SCHEMA_VERSION (3, 4 for mock gap cards, 5 for listen sessions)', () => {
     const db = oldDb();
     migrate(db);
     expect(userVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(4);
+    expect(SCHEMA_VERSION).toBe(5);
     db.close();
   });
 
@@ -1204,7 +1207,7 @@ describe('v4 — mock gap cards', () => {
       retiredAt: null,
       dueAt: '2026-10-16T08:11:31.819Z',
     });
-    expect(userVersion(db)).toBe(4);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
     db.close();
   });
 
@@ -1312,6 +1315,29 @@ describe('grind sprinkle + near-miss forgiveness — one column, one table', () 
     expect(columnsOf(db, 'near_miss_holds')).toEqual(['language', 'topic', 'problemId', 'heldAt', 'box', 'ease', 'streak']);
     // Always-run and idempotent: a second boot adds nothing.
     expect(() => migrate(db)).not.toThrow();
+    db.close();
+  });
+});
+
+describe('v5 — listen sessions', () => {
+  it('a v4 database gets the table and index, once, and lands on 5', () => {
+    const db = migrated();
+    db.exec(`DROP TABLE listen_sessions`);
+    db.pragma('user_version = 4');
+    expect(stepsFrom(db)).toEqual(['v5-listen-sessions']);
+    expect(columnsOf(db, 'listen_sessions')).toEqual(
+      expect.arrayContaining(['id', 'transcript', 'thinking', 'pick', 'identifiedPattern', 'maxLevel', 'namedCorrectly', 'hintCalls', 'liveCalls', 'costUsd', 'language', 'createdAt', 'updatedAt'])
+    );
+    expect(userVersion(db)).toBe(5);
+    expect(stepsFrom(db)).toEqual([]);
+    db.close();
+  });
+
+  it('still creates it when the version marker lies', () => {
+    const db = migrated();
+    db.exec(`DROP TABLE listen_sessions`);
+    expect(userVersion(db)).toBe(5);
+    expect(stepsFrom(db)).toEqual(['v5-listen-sessions']);
     db.close();
   });
 });

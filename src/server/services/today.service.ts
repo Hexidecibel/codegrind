@@ -908,13 +908,18 @@ export function todayCarryNotes(now = new Date(), target: 'algorithm' | 'mock' =
 }
 
 /**
- * Topics missed today in Recognize or on a drill card: the scheduler's small
+ * Topics missed today in Recognize, needed at Listen level >= 3, or missed on
+ * a drill card: the scheduler's small
  * same-day lean (today.compute.MISS_FOCUS_BIAS). Never throws.
  */
 export function todayMissTopics(now = new Date()): Topic[] {
   try {
     const dayStart = new Date(dayStartMs(localDay(now.getTime(), todayTz()), todayTz())).toISOString();
-    return missTopicsToday({ recognize: store.recognizeSince(dayStart), cards: store.cardsDetailSince(dayStart) });
+    return missTopicsToday({
+      recognize: store.recognizeSince(dayStart),
+      listen: store.listenSince(dayStart),
+      cards: store.cardsDetailSince(dayStart),
+    });
   } catch {
     return [];
   }

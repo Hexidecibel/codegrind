@@ -23,7 +23,7 @@ import { DEFAULT_LANGUAGE } from '../../shared/languages.js';
  * itself become a thing that needs migrating, and it is already there on every
  * SQLite file ever created (0 by default).
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Optional instrumentation — startup logging, and the seam tests observe. */
 export interface MigrateOptions {
@@ -908,6 +908,39 @@ export function migrate(db: Database, opts: MigrateOptions = {}): void {
           opts.onStep?.('v4-mock-gap-cards');
         }
         db.exec(`CREATE INDEX IF NOT EXISTS idx_mock_gaps_due ON mock_gaps (retiredAt, dueAt);`);
+      }
+
+      // --- v5: the Listen drill's session log ----------------------------------
+      //   listen_sessions  one row per /listen session: what was heard, the
+      //                    level-0 pick, the pattern the hint call classified,
+      //                    the highest help level reached, whether the pick was
+      //                    right, and what the session cost. Never touches
+      //                    attempts / skill_state / review_queue; its one
+      //                    outside effect is today's miss topics (maxLevel >= 3).
+      // A new table, so nothing to rebuild; the step is versioned because the
+      // feature asked for an explicit bump, and self-detecting (table missing)
+      // like the others so a lying marker still gets it.
+      if (from < 5 || !tableExists(db, 'listen_sessions')) {
+        const had = tableExists(db, 'listen_sessions');
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS listen_sessions (
+            id                TEXT PRIMARY KEY,
+            transcript        TEXT NOT NULL DEFAULT '',
+            thinking          TEXT NOT NULL DEFAULT '',
+            pick              TEXT,
+            identifiedPattern TEXT,
+            maxLevel          INTEGER NOT NULL DEFAULT 0,
+            namedCorrectly    INTEGER,
+            hintCalls         INTEGER NOT NULL DEFAULT 0,
+            liveCalls         INTEGER NOT NULL DEFAULT 0,
+            costUsd           REAL NOT NULL DEFAULT 0,
+            language          TEXT NOT NULL,
+            createdAt         TEXT NOT NULL,
+            updatedAt         TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_listen_sessions_created ON listen_sessions (createdAt);
+        `);
+        if (!had) opts.onStep?.('v5-listen-sessions');
       }
 
       // --- Verification, INSIDE the transaction -------------------------------

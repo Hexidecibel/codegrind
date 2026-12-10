@@ -364,6 +364,22 @@ describe('miss focus (Phase F)', () => {
     ).toEqual(['heap', 'sliding-window', 'binary-search']);
   });
 
+  it('counts a Listen session that needed level >= 3 as a miss, after Recognize and before cards', () => {
+    expect(
+      missTopicsToday({
+        recognize: [{ topic: 'heap', grade: 'missed' }],
+        listen: [
+          { topic: 'trie', maxLevel: 2 }, // a clue was enough: not weak
+          { topic: 'sliding-window', maxLevel: 3 },
+          { topic: null, maxLevel: 5 }, // never classified
+          { topic: 'heap', maxLevel: 4 }, // deduped
+          { topic: 'intervals', maxLevel: 5 },
+        ],
+        cards: [{ kind: 'coding', title: 'binary search on the answer', summary: '', answer: '', lastGrade: 'missed' }],
+      })
+    ).toEqual(['heap', 'sliding-window', 'intervals', 'binary-search']);
+  });
+
   it('is a small lean', () => {
     expect(missFocusBias('heap', ['heap'])).toBe(MISS_FOCUS_BIAS);
     expect(missFocusBias('heap', [])).toBe(0);

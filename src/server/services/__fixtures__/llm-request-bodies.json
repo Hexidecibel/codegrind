@@ -1281,6 +1281,168 @@
       }
     ]
   },
+  "runListenHint": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 1200,
+    "thinking": {
+      "type": "disabled"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a practice coach for algorithm-interview prep. The user is PRACTISING out loud: they read or said a problem, and they chose how much help they want. Give exactly that much and no more.\n\nHelp levels:\n1 Nudge — ONE short Socratic question that moves them forward. Do NOT name any pattern, technique or data structure (no \"sliding window\", \"two pointers\", \"hash map\", \"DP\", \"heap\", \"stack\", \"BFS\", …).\n2 Clue — point at the signal words or constraints in the statement that matter (quote them) and what they imply, in 1-3 sentences. Still do NOT name any pattern, technique or data structure.\n3 Pattern — name the pattern and say in 1-3 sentences why it fits this problem. No step plan, no code.\n4 Approach — name the pattern, give a short numbered step plan (3-6 steps) and the target time and space complexity. No code.\n5 Full — a code skeleton in the requested language (a fenced block, placeholder comments allowed) followed by a brief walkthrough and the complexity.\n\nIf the user shared their thinking, open by confirming what is right in it or redirecting what is off — at the SAME level (at levels 1-2, redirect without naming a pattern). Hints already shown are listed; do not repeat them, build on them.\n\nFields:\n- pattern: your classification of the problem's main pattern, from the list. Always fill it, whatever the level; it is never shown below level 3.\n- thinkingVerdict: \"on-track\", \"partly\" or \"off-track\" for the user's thinking; \"none\" if they shared none.\n- hint: the hint itself, in Markdown, at the requested level.\n\nBe brief and concrete. Call emit_listen_hint exactly once.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "emit_listen_hint",
+        "description": "Emit the hint at the requested help level, plus the pattern classification.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "enum": [
+                "arrays",
+                "hashing",
+                "two-pointer",
+                "sliding-window",
+                "binary-search",
+                "stack",
+                "linked-list",
+                "trees",
+                "graphs",
+                "bfs-dfs",
+                "backtracking",
+                "dynamic-programming",
+                "greedy",
+                "intervals",
+                "heap",
+                "trie",
+                "bit-manipulation",
+                "math"
+              ],
+              "description": "Main pattern of the problem."
+            },
+            "thinkingVerdict": {
+              "type": "string",
+              "enum": [
+                "none",
+                "on-track",
+                "partly",
+                "off-track"
+              ]
+            },
+            "hint": {
+              "type": "string",
+              "description": "The hint at the requested level, Markdown."
+            }
+          },
+          "required": [
+            "pattern",
+            "thinkingVerdict",
+            "hint"
+          ],
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "emit_listen_hint"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "Help level: 2 (Clue)\nLanguage: JavaScript (fence tag: javascript)\n\nProblem (as heard or typed; speech-to-text may garble words):\nGiven a string s, find the length of the longest substring without repeating characters.\n\nUser's thinking: (none)"
+      }
+    ]
+  },
+  "runListenHint +thinking": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 1200,
+    "thinking": {
+      "type": "disabled"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a practice coach for algorithm-interview prep. The user is PRACTISING out loud: they read or said a problem, and they chose how much help they want. Give exactly that much and no more.\n\nHelp levels:\n1 Nudge — ONE short Socratic question that moves them forward. Do NOT name any pattern, technique or data structure (no \"sliding window\", \"two pointers\", \"hash map\", \"DP\", \"heap\", \"stack\", \"BFS\", …).\n2 Clue — point at the signal words or constraints in the statement that matter (quote them) and what they imply, in 1-3 sentences. Still do NOT name any pattern, technique or data structure.\n3 Pattern — name the pattern and say in 1-3 sentences why it fits this problem. No step plan, no code.\n4 Approach — name the pattern, give a short numbered step plan (3-6 steps) and the target time and space complexity. No code.\n5 Full — a code skeleton in the requested language (a fenced block, placeholder comments allowed) followed by a brief walkthrough and the complexity.\n\nIf the user shared their thinking, open by confirming what is right in it or redirecting what is off — at the SAME level (at levels 1-2, redirect without naming a pattern). Hints already shown are listed; do not repeat them, build on them.\n\nFields:\n- pattern: your classification of the problem's main pattern, from the list. Always fill it, whatever the level; it is never shown below level 3.\n- thinkingVerdict: \"on-track\", \"partly\" or \"off-track\" for the user's thinking; \"none\" if they shared none.\n- hint: the hint itself, in Markdown, at the requested level.\n\nBe brief and concrete. Call emit_listen_hint exactly once.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "emit_listen_hint",
+        "description": "Emit the hint at the requested help level, plus the pattern classification.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "enum": [
+                "arrays",
+                "hashing",
+                "two-pointer",
+                "sliding-window",
+                "binary-search",
+                "stack",
+                "linked-list",
+                "trees",
+                "graphs",
+                "bfs-dfs",
+                "backtracking",
+                "dynamic-programming",
+                "greedy",
+                "intervals",
+                "heap",
+                "trie",
+                "bit-manipulation",
+                "math"
+              ],
+              "description": "Main pattern of the problem."
+            },
+            "thinkingVerdict": {
+              "type": "string",
+              "enum": [
+                "none",
+                "on-track",
+                "partly",
+                "off-track"
+              ]
+            },
+            "hint": {
+              "type": "string",
+              "description": "The hint at the requested level, Markdown."
+            }
+          },
+          "required": [
+            "pattern",
+            "thinkingVerdict",
+            "hint"
+          ],
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "emit_listen_hint"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "Help level: 5 (Full)\nLanguage: Python (fence tag: python)\n\nProblem (as heard or typed; speech-to-text may garble words):\nGiven a string s, find the length of the longest substring without repeating characters.\n\nUser's thinking: um I would check every substring and see if it has duplicates\nUser's own pattern guess: two-pointer\n\nHints already shown (do not repeat):\n1. What does the brute force recompute?\n2. Look at \"without repeating\"."
+      }
+    ]
+  },
   "runDebrief +carry": {
     "model": "claude-haiku-5-5",
     "max_tokens": 1500,

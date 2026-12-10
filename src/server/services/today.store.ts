@@ -96,6 +96,10 @@ function prepare() {
       FROM recognize_attempts r LEFT JOIN problems p ON p.id = r.problemId
       WHERE r.createdAt >= ? ORDER BY r.createdAt ASC
     `),
+    listenSince: db.prepare(`
+      SELECT identifiedPattern AS topic, maxLevel FROM listen_sessions
+      WHERE updatedAt >= ? ORDER BY createdAt ASC
+    `),
     cardsDetailSince: db.prepare(`
       SELECT g.concept, g.title, g.summary, g.answer, g.lastGrade, COALESCE(m.kind, '') AS kind
       FROM mock_gaps g LEFT JOIN mocks m ON m.id = g.mockId
@@ -227,6 +231,11 @@ export function recognizeSince(iso: string): TodayRecognizeRow[] {
   return (S().recognizeSince.all(iso) as Array<Omit<TodayRecognizeRow, 'patternCorrect'> & { patternCorrect: number }>).map(
     (r) => ({ ...r, patternCorrect: r.patternCorrect === 1 })
   );
+}
+
+/** Listen sessions touched since `iso`: the classified topic and the highest help level. */
+export function listenSince(iso: string): { topic: string | null; maxLevel: number }[] {
+  return S().listenSince.all(iso) as { topic: string | null; maxLevel: number }[];
 }
 
 export function cardsDetailSince(
