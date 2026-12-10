@@ -97,8 +97,8 @@ function prepare() {
       WHERE r.createdAt >= ? ORDER BY r.createdAt ASC
     `),
     listenSince: db.prepare(`
-      SELECT identifiedPattern AS topic, maxLevel FROM listen_sessions
-      WHERE updatedAt >= ? ORDER BY createdAt ASC
+      SELECT identifiedPattern AS topic, maxLevel FROM listen_cards
+      WHERE updatedAt >= ? ORDER BY createdAt ASC, ord ASC
     `),
     cardsDetailSince: db.prepare(`
       SELECT g.concept, g.title, g.summary, g.answer, g.lastGrade, COALESCE(m.kind, '') AS kind

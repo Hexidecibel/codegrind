@@ -1443,6 +1443,283 @@
       }
     ]
   },
+  "runListenHint +variants": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 1200,
+    "thinking": {
+      "type": "disabled"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a practice coach for algorithm-interview prep. The user is PRACTISING out loud: they read or said a problem, and they chose how much help they want. Give exactly that much and no more.\n\nHelp levels:\n1 Nudge — ONE short Socratic question that moves them forward. Do NOT name any pattern, technique or data structure (no \"sliding window\", \"two pointers\", \"hash map\", \"DP\", \"heap\", \"stack\", \"BFS\", …).\n2 Clue — point at the signal words or constraints in the statement that matter (quote them) and what they imply, in 1-3 sentences. Still do NOT name any pattern, technique or data structure.\n3 Pattern — name the pattern and say in 1-3 sentences why it fits this problem. No step plan, no code.\n4 Approach — name the pattern, give a short numbered step plan (3-6 steps) and the target time and space complexity. No code.\n5 Full — a code skeleton in the requested language (a fenced block, placeholder comments allowed) followed by a brief walkthrough and the complexity.\n\nIf the user shared their thinking, open by confirming what is right in it or redirecting what is off — at the SAME level (at levels 1-2, redirect without naming a pattern). Hints already shown are listed; do not repeat them, build on them.\n\nFields:\n- pattern: your classification of the problem's main pattern, from the list. Always fill it, whatever the level; it is never shown below level 3.\n- thinkingVerdict: \"on-track\", \"partly\" or \"off-track\" for the user's thinking; \"none\" if they shared none.\n- hint: the hint itself, in Markdown, at the requested level.\n\nBe brief and concrete. Call emit_listen_hint exactly once.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "emit_listen_hint",
+        "description": "Emit the hint at the requested help level, plus the pattern classification.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "enum": [
+                "arrays",
+                "hashing",
+                "two-pointer",
+                "sliding-window",
+                "binary-search",
+                "stack",
+                "linked-list",
+                "trees",
+                "graphs",
+                "bfs-dfs",
+                "backtracking",
+                "dynamic-programming",
+                "greedy",
+                "intervals",
+                "heap",
+                "trie",
+                "bit-manipulation",
+                "math"
+              ],
+              "description": "Main pattern of the problem."
+            },
+            "thinkingVerdict": {
+              "type": "string",
+              "enum": [
+                "none",
+                "on-track",
+                "partly",
+                "off-track"
+              ]
+            },
+            "hint": {
+              "type": "string",
+              "description": "The hint at the requested level, Markdown."
+            }
+          },
+          "required": [
+            "pattern",
+            "thinkingVerdict",
+            "hint"
+          ],
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "emit_listen_hint"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "Help level: 2 (Clue)\nLanguage: JavaScript (fence tag: javascript)\n\nProblem (as heard or typed; speech-to-text may garble words):\nGiven a list of intervals, merge all overlapping intervals.\n\nFollow-up variants, oldest first. Give the hint for the LAST one, in the context of the original problem:\n1. What if the input is already sorted?\n2. Now do it in place. (current)\n\nUser's thinking: (none)"
+      }
+    ]
+  },
+  "runListenExtract": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 900,
+    "thinking": {
+      "type": "disabled"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You clean up speech-to-text transcripts for an algorithm-interview PRACTICE tool. The transcript may contain small talk, an interviewer and a candidate talking over each other, a video's narration, filler words and garbled words. Your only job is to pull out the coding problem statements and any follow-up constraints, written cleanly.\n\nRules:\n- A problem is a request to design or solve something algorithmic (an input, what to compute or return, constraints, examples). Greetings, small talk, the candidate thinking aloud and meta talk (\"let's move on\") are not problems.\n- Write each problem's statement as a short, clean task in plain words: input, output, constraints and any example given. Fix obvious speech-to-text errors. Do NOT add anything that was not said.\n- NEVER name an algorithm, technique, pattern or data structure that the speaker did not explicitly require as part of the task, and never hint at how to solve it (no \"use a hash map\", no \"this is a sliding-window problem\", no complexity targets unless stated as a constraint). If the speaker said one, leave it out.\n- title: 2-5 words naming the task (e.g. \"Two Sum\", \"Merge Intervals\"), never a technique.\n- A follow-up (\"what if the input is sorted?\", \"can you do it in O(1) space?\") is a new constraint on a problem, not a new problem. Attribute it with card: the id of an existing card it refers to (listed in the message, e.g. \"c1\"), or \"P1\", \"P2\"… for a problem you extracted from THIS transcript (in your problems order).\n- Do not repeat a problem that is already an existing card; only report follow-ups to it.\n- outcome: \"found\" when you return at least one problem or follow-up, \"no_problem\" otherwise (then both lists are empty).\n- note: one short line about anything unclear, or \"\".\n\nCall emit_listen_extract exactly once.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "emit_listen_extract",
+        "description": "Emit the clean problem statements and follow-up constraints found in the transcript.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "found",
+                "no_problem"
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "2-5 words, the task, never a technique."
+                  },
+                  "statement": {
+                    "type": "string",
+                    "description": "The clean problem statement."
+                  }
+                },
+                "required": [
+                  "title",
+                  "statement"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "followUps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "card": {
+                    "type": "string",
+                    "description": "An existing card id (c1…) or P1… for a problem in this list."
+                  },
+                  "constraint": {
+                    "type": "string",
+                    "description": "The follow-up constraint as a short question or statement."
+                  }
+                },
+                "required": [
+                  "card",
+                  "constraint"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "description": "One short line about anything unclear, or empty."
+            }
+          },
+          "required": [
+            "outcome",
+            "problems",
+            "followUps",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "emit_listen_extract"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "Existing cards:\n(none)\n\nTranscript (speech-to-text, may be garbled):\nok hi can you hear me cool so uh first one is two sum given an array and a target return the indices that add up, then the next one merge intervals, um, what if the input is already sorted"
+      }
+    ]
+  },
+  "runListenExtract +cards": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 900,
+    "thinking": {
+      "type": "disabled"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You clean up speech-to-text transcripts for an algorithm-interview PRACTICE tool. The transcript may contain small talk, an interviewer and a candidate talking over each other, a video's narration, filler words and garbled words. Your only job is to pull out the coding problem statements and any follow-up constraints, written cleanly.\n\nRules:\n- A problem is a request to design or solve something algorithmic (an input, what to compute or return, constraints, examples). Greetings, small talk, the candidate thinking aloud and meta talk (\"let's move on\") are not problems.\n- Write each problem's statement as a short, clean task in plain words: input, output, constraints and any example given. Fix obvious speech-to-text errors. Do NOT add anything that was not said.\n- NEVER name an algorithm, technique, pattern or data structure that the speaker did not explicitly require as part of the task, and never hint at how to solve it (no \"use a hash map\", no \"this is a sliding-window problem\", no complexity targets unless stated as a constraint). If the speaker said one, leave it out.\n- title: 2-5 words naming the task (e.g. \"Two Sum\", \"Merge Intervals\"), never a technique.\n- A follow-up (\"what if the input is sorted?\", \"can you do it in O(1) space?\") is a new constraint on a problem, not a new problem. Attribute it with card: the id of an existing card it refers to (listed in the message, e.g. \"c1\"), or \"P1\", \"P2\"… for a problem you extracted from THIS transcript (in your problems order).\n- Do not repeat a problem that is already an existing card; only report follow-ups to it.\n- outcome: \"found\" when you return at least one problem or follow-up, \"no_problem\" otherwise (then both lists are empty).\n- note: one short line about anything unclear, or \"\".\n\nCall emit_listen_extract exactly once.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "emit_listen_extract",
+        "description": "Emit the clean problem statements and follow-up constraints found in the transcript.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "found",
+                "no_problem"
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "2-5 words, the task, never a technique."
+                  },
+                  "statement": {
+                    "type": "string",
+                    "description": "The clean problem statement."
+                  }
+                },
+                "required": [
+                  "title",
+                  "statement"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "followUps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "card": {
+                    "type": "string",
+                    "description": "An existing card id (c1…) or P1… for a problem in this list."
+                  },
+                  "constraint": {
+                    "type": "string",
+                    "description": "The follow-up constraint as a short question or statement."
+                  }
+                },
+                "required": [
+                  "card",
+                  "constraint"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "description": "One short line about anything unclear, or empty."
+            }
+          },
+          "required": [
+            "outcome",
+            "problems",
+            "followUps",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "emit_listen_extract"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": "Existing cards:\n- c1: Two Sum: Given an array of integers and a target, return the indices of two numbers that add up to the target.\n\nTranscript (speech-to-text, may be garbled):\nand now what if you can only use constant extra space"
+      }
+    ]
+  },
   "runDebrief +carry": {
     "model": "claude-haiku-5-5",
     "max_tokens": 1500,

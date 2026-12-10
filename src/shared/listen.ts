@@ -29,7 +29,7 @@ import { mentionsPatternName, stripPatternNames } from './pattern-leak.js';
 import { TOPICS, type Topic } from './types.js';
 
 export const LISTEN_MAX_LEVEL = 5;
-/** Live-coach calls allowed per session (client guard + server backstop). */
+/** Live-coach calls allowed per problem CARD (client guard + server backstop). */
 export const LISTEN_LIVE_CAP = 15;
 export type ListenLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -134,8 +134,14 @@ export function gateHint(level: number, text: string, topic: string | null | und
 
 export interface ListenHintRequest {
   sessionId?: string | null;
-  /** The problem as heard / typed. */
+  /** The problem card this hint is for (c1, c2 …). Absent = c1 (one-problem sessions). */
+  cardId?: string | null;
+  /** The card's title, if it has one (for the log). */
+  title?: string;
+  /** The problem: the card's clean statement, else what was heard / typed. */
   transcript: string;
+  /** Follow-up variants on the card, oldest first; the hint addresses the newest. */
+  variants?: string[];
   /** Optional "my thinking" — the hint confirms or redirects it. */
   thinking?: string;
   level: number;
@@ -149,6 +155,7 @@ export interface ListenHintRequest {
 
 export interface ListenHintResponse {
   sessionId: string;
+  cardId: string;
   level: ListenLevel;
   text: string;
   /** Only at level >= 3. */
@@ -158,13 +165,16 @@ export interface ListenHintResponse {
   costUsd: number | null;
   /** The session's running total (all calls). */
   sessionCostUsd: number;
+  /** This card's hint calls. */
   hintCalls: number;
-  /** Live-coach calls so far this session (of LISTEN_LIVE_CAP). */
+  /** Live-coach calls so far on THIS card (of LISTEN_LIVE_CAP). */
   liveCalls: number;
 }
 
 export interface ListenRevealRequest {
   sessionId?: string | null;
+  cardId?: string | null;
+  title?: string;
   transcript: string;
   pick: string;
   approach?: string;
@@ -172,6 +182,7 @@ export interface ListenRevealRequest {
 
 export interface ListenRevealResponse {
   sessionId: string;
+  cardId: string;
   pick: Topic;
   primer: {
     cues: string[];
@@ -191,5 +202,7 @@ export interface ListenSessionRow {
   namedCorrectly: boolean | null;
   hintCalls: number;
   costUsd: number;
+  /** Problem cards in the session (v6; pre-v6 sessions have one). */
+  cardCount: number;
   createdAt: string;
 }

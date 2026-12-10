@@ -161,3 +161,56 @@ export function tailSince(sent: string, current: string): string {
   if (i >= b.length) return '';
   return current.slice(b[i].index).trim();
 }
+
+// -----------------------------------------------------------------------------
+// Assembly: the model's raw answer → the wire response's problems/follow-ups
+// -----------------------------------------------------------------------------
+
+export interface RawExtractedLike {
+  problems: { title: string; statement: string }[];
+  followUps: { card: string; constraint: string }[];
+}
+
+/**
+ * Gate every string and route each follow-up: "P1".."Pn" → that new problem's
+ * variants; a known card id → a follow-up for that card; anything else → the
+ * last new problem in the chunk if there is one, else the newest known card,
+ * else dropped. Problems repeating an existing card are dropped (their
+ * constraints then go to that card). Pure.
+ */
+export function assembleExtract(
+  raw: RawExtractedLike,
+  cards: ExtractCardRef[]
+): { outcome: 'found' | 'no_problem'; problems: ExtractedProblem[]; followUps: ExtractedFollowUp[] } {
+  const known = new Set(cards.map((c) => c.id));
+  const problems: (ExtractedProblem & { dupOf: string | null })[] = raw.problems.slice(0, MAX_PROBLEMS).map((p) => {
+    const statement = gateExtractedStatement(p.statement);
+    const title = statement ? gateExtractedTitle(p.title, statement) : '';
+    const dup = cards.find((c) => c.statement && isSameProblem({ title, statement }, c));
+    return { title, statement, variants: [], dupOf: dup?.id ?? null };
+  });
+  const followUps: ExtractedFollowUp[] = [];
+  const toCard = (cardId: string, constraint: string) => {
+    if (followUps.length >= MAX_FOLLOW_UPS) return;
+    if (followUps.some((f) => f.cardId === cardId && f.constraint.toLowerCase() === constraint.toLowerCase())) return;
+    followUps.push({ cardId, constraint });
+  };
+  const toProblem = (i: number, constraint: string) => {
+    const p = problems[i];
+    if (!p || !p.statement) return;
+    if (p.dupOf) return toCard(p.dupOf, constraint);
+    if (p.variants.length < MAX_VARIANTS && !p.variants.some((v) => v.toLowerCase() === constraint.toLowerCase())) p.variants.push(constraint);
+  };
+  for (const f of raw.followUps) {
+    const constraint = gateExtractedConstraint(f.constraint);
+    if (!constraint) continue;
+    const ref = f.card.trim();
+    const pm = /^p(\d+)$/i.exec(ref);
+    if (pm) toProblem(Number(pm[1]) - 1, constraint);
+    else if (known.has(ref)) toCard(ref, constraint);
+    else if (problems.some((p) => p.statement)) toProblem(problems.map((p) => !!p.statement).lastIndexOf(true), constraint);
+    else if (cards.length) toCard(cards[cards.length - 1].id, constraint);
+  }
+  const kept = problems.filter((p) => p.statement && !p.dupOf).map(({ title, statement, variants }) => ({ title, statement, variants }));
+  return { outcome: kept.length || followUps.length ? 'found' : 'no_problem', problems: kept, followUps };
+}

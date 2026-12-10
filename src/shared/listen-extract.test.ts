@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mentionsPatternName } from './pattern-leak';
 import {
+  assembleExtract,
   gateExtractedConstraint,
   gateExtractedStatement,
   gateExtractedTitle,
@@ -52,5 +53,44 @@ describe('tailSince', () => {
     expect(tailSince('two sum is done', 'Two sum is done. Next: merge intervals!')).toBe('Next: merge intervals!');
     expect(tailSince('a b c', 'a b c')).toBe('');
     expect(tailSince('a b c', 'a x c')).toBe('x c');
+  });
+});
+
+describe('assembleExtract', () => {
+  const cards = [{ id: 'c1', title: 'Two Sum', statement: 'Given an array of integers and a target, return indices of the two numbers that add up to the target.' }];
+
+  it('routes P-refs to new problems, card ids to follow-ups, and gates names out', () => {
+    const out = assembleExtract(
+      {
+        problems: [{ title: 'Merge Intervals (sorting)', statement: 'Given a list of intervals, merge all overlapping intervals. Use a sweep line.' }],
+        followUps: [
+          { card: 'P1', constraint: 'What if the input is already sorted?' },
+          { card: 'c1', constraint: 'What if the array is sorted?' },
+          { card: 'c1', constraint: 'what if the array is sorted?' },
+        ],
+      },
+      cards
+    );
+    expect(out.outcome).toBe('found');
+    expect(out.problems).toHaveLength(1);
+    expect(out.problems[0].variants).toEqual(['What if the input is already sorted?']);
+    expect(mentionsPatternName(out.problems[0].statement + ' ' + out.problems[0].title)).toBe(false);
+    expect(out.followUps).toEqual([{ cardId: 'c1', constraint: 'What if the array is sorted?' }]);
+  });
+
+  it('a repeat of an existing card is dropped and its constraint goes to that card', () => {
+    const out = assembleExtract(
+      { problems: [{ title: 'Two Sum', statement: 'Return indices of two numbers adding to target.' }], followUps: [{ card: 'P1', constraint: 'Now with duplicates.' }] },
+      cards
+    );
+    expect(out.problems).toEqual([]);
+    expect(out.followUps).toEqual([{ cardId: 'c1', constraint: 'Now with duplicates.' }]);
+  });
+
+  it('unknown refs fall to the last new problem, else the newest card; nothing → no_problem', () => {
+    const a = assembleExtract({ problems: [], followUps: [{ card: 'zz', constraint: 'In O(1) space.' }] }, cards);
+    expect(a.followUps).toEqual([{ cardId: 'c1', constraint: 'In O(1) space.' }]);
+    expect(assembleExtract({ problems: [], followUps: [{ card: 'zz', constraint: 'x' }] }, []).outcome).toBe('no_problem');
+    expect(assembleExtract({ problems: [], followUps: [] }, cards)).toEqual({ outcome: 'no_problem', problems: [], followUps: [] });
   });
 });

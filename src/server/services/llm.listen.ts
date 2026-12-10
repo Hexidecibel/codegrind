@@ -70,6 +70,12 @@ export interface ListenHintInput {
   thinking?: string;
   pick?: string | null;
   prior?: string[];
+  /**
+   * Follow-up variants on this problem, oldest first ("what if it's sorted?").
+   * The hint addresses the NEWEST, in the context of the original. Absent or
+   * empty = the message is byte-identical to before cards existed.
+   */
+  variants?: string[];
   /** Display name of the user's codegrind language ("Python"). */
   languageName: string;
   /** Markdown fence tag for it ("python"). */
@@ -91,6 +97,11 @@ export function renderListenHintInput(i: ListenHintInput): string {
     'Problem (as heard or typed; speech-to-text may garble words):',
     i.transcript.trim().slice(0, MAX_TRANSCRIPT) || '(empty)',
   ];
+  const variants = (i.variants ?? []).map((v) => v.trim()).filter(Boolean).slice(-6);
+  if (variants.length) {
+    lines.push('', 'Follow-up variants, oldest first. Give the hint for the LAST one, in the context of the original problem:');
+    variants.forEach((v, n) => lines.push(`${n + 1}. ${v.slice(0, 300)}${n === variants.length - 1 ? ' (current)' : ''}`));
+  }
   const thinking = (i.thinking ?? '').trim().slice(0, MAX_THINKING);
   lines.push('', `User's thinking: ${thinking || '(none)'}`);
   if (i.pick) lines.push(`User's own pattern guess: ${i.pick}`);

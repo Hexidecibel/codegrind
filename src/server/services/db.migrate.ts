@@ -23,7 +23,7 @@ import { DEFAULT_LANGUAGE } from '../../shared/languages.js';
  * itself become a thing that needs migrating, and it is already there on every
  * SQLite file ever created (0 by default).
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** Optional instrumentation — startup logging, and the seam tests observe. */
 export interface MigrateOptions {
@@ -941,6 +941,60 @@ export function migrate(db: Database, opts: MigrateOptions = {}): void {
           CREATE INDEX IF NOT EXISTS idx_listen_sessions_created ON listen_sessions (createdAt);
         `);
         if (!had) opts.onStep?.('v5-listen-sessions');
+      }
+
+      // --- v6: Listen problem cards ---------------------------------------------
+      //   listen_cards     one row per problem card in a /listen session, keyed
+      //                    (sessionId, cardId): the clean statement, its follow-up
+      //                    variants (JSON array), the level-0 pick, the pattern
+      //                    the hint call classified, maxLevel, hint/live counts
+      //                    and cost. The live cap and today's miss topics read
+      //                    THIS table now (a session can hold several problems).
+      //   listen_sessions  gains extractCalls / extractLiveCalls (the extraction
+      //                    call and the topic watch's cap); costUsd stays the
+      //                    session total of every call.
+      // Every pre-v6 session becomes card 'c1' of itself (statement = its
+      // transcript), so old sessions stay readable and keep feeding the bias.
+      // The backfill runs only when the table is created, so it never doubles.
+      if (from < 6 || !tableExists(db, 'listen_cards')) {
+        const had = tableExists(db, 'listen_cards');
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS listen_cards (
+            sessionId         TEXT NOT NULL,
+            cardId            TEXT NOT NULL,
+            ord               INTEGER NOT NULL DEFAULT 0,
+            title             TEXT NOT NULL DEFAULT '',
+            statement         TEXT NOT NULL DEFAULT '',
+            variants          TEXT NOT NULL DEFAULT '[]',
+            pick              TEXT,
+            identifiedPattern TEXT,
+            maxLevel          INTEGER NOT NULL DEFAULT 0,
+            namedCorrectly    INTEGER,
+            hintCalls         INTEGER NOT NULL DEFAULT 0,
+            liveCalls         INTEGER NOT NULL DEFAULT 0,
+            costUsd           REAL NOT NULL DEFAULT 0,
+            language          TEXT NOT NULL,
+            createdAt         TEXT NOT NULL,
+            updatedAt         TEXT NOT NULL,
+            PRIMARY KEY (sessionId, cardId)
+          );
+          CREATE INDEX IF NOT EXISTS idx_listen_cards_updated ON listen_cards (updatedAt);
+        `);
+        for (const col of ['extractCalls', 'extractLiveCalls']) {
+          if (!columnExists(db, 'listen_sessions', col)) {
+            db.exec(`ALTER TABLE listen_sessions ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+          }
+        }
+        if (!had) {
+          db.exec(`
+            INSERT OR IGNORE INTO listen_cards (sessionId, cardId, ord, title, statement, variants, pick, identifiedPattern,
+                                                maxLevel, namedCorrectly, hintCalls, liveCalls, costUsd, language, createdAt, updatedAt)
+            SELECT id, 'c1', 0, '', transcript, '[]', pick, identifiedPattern,
+                   maxLevel, namedCorrectly, hintCalls, liveCalls, costUsd, language, createdAt, updatedAt
+            FROM listen_sessions;
+          `);
+          opts.onStep?.('v6-listen-cards');
+        }
       }
 
       // --- Verification, INSIDE the transaction -------------------------------

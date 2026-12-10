@@ -39,6 +39,11 @@ function prepare() {
       VALUES (@at, @source, @role, @model, @inputTokens, @outputTokens, @cacheRead, @cacheWrite, @costUsd)
     `),
     sumSince: db.prepare(`SELECT COALESCE(SUM(costUsd), 0) AS usd, COUNT(*) AS n FROM ai_usage WHERE at >= ?`),
+    recentCosts: db.prepare(`
+      SELECT AVG(costUsd) AS usd, COUNT(*) AS n FROM (
+        SELECT costUsd FROM ai_usage WHERE source = ? AND costUsd IS NOT NULL ORDER BY id DESC LIMIT ?
+      )
+    `),
   };
 }
 const S = () => (stmts ??= prepare());
@@ -81,11 +86,25 @@ export function smallCallEstimateUsd(shape: { inputTokens: number; outputTokens:
   }
 }
 
+/**
+ * The average ACTUAL cost of the last `n` priced calls from one source (a tool
+ * name in the ledger), or null when there are none yet. Never throws.
+ */
+export function recentAvgCostUsd(source: string, n = 20): number | null {
+  try {
+    const r = S().recentCosts.get(source, n) as { usd: number | null; n: number };
+    return r.n > 0 && r.usd !== null ? r.usd : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Typical small-call shapes, measured on the 2026-10-21 live samples (rounded up). */
 export const SMALL_CALL_SHAPES = {
   debrief: { inputTokens: 1800, outputTokens: 600 },
   recognizeCheck: { inputTokens: 1600, outputTokens: 400 },
   listenHint: { inputTokens: 900, outputTokens: 350 },
+  listenExtract: { inputTokens: 1100, outputTokens: 300 },
 } as const;
 
 /** Called once at server boot. */

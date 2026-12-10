@@ -140,6 +140,12 @@ const TOOL_RESULTS: Record<string, Record<string, unknown>> = {
     thinkingVerdict: 'partly',
     hint: 'Look at "without repeating": what must stay true about the characters you are holding?',
   },
+  emit_listen_extract: {
+    outcome: 'found',
+    problems: [{ title: 'Merge Intervals', statement: 'Given a list of intervals, merge all overlapping intervals.' }],
+    followUps: [{ card: 'P1', constraint: 'What if the input is already sorted?' }],
+    note: '',
+  },
   emit_card_grade: {
     grade: 'shaky',
     why: 'Named the cache, not the invalidation.',
@@ -225,6 +231,7 @@ const debriefLlm = await import('./llm.debrief.js');
 const recognizeLlm = await import('./llm.recognize.js');
 // The Listen drill's hint ladder; same seam.
 const listenLlm = await import('./llm.listen.js');
+const listenExtractLlm = await import('./llm.listen-extract.js');
 // Phase F's automatic reviews: card grading and step reviews; same seam.
 const reviewLlm = await import('./llm.review.js');
 const envelopeLlm = await import('./llm.envelope.js');
@@ -423,6 +430,28 @@ const CAPTURED: Record<string, unknown> = {
       fence: 'python',
     })
   ),
+  'runListenHint +variants': await capture(() =>
+    listenLlm.runListenHint({
+      level: 2,
+      transcript: 'Given a list of intervals, merge all overlapping intervals.',
+      variants: ['What if the input is already sorted?', 'Now do it in place.'],
+      languageName: 'JavaScript',
+      fence: 'javascript',
+    })
+  ),
+  runListenExtract: await capture(() =>
+    listenExtractLlm.runListenExtract({
+      transcript:
+        'ok hi can you hear me cool so uh first one is two sum given an array and a target return the indices that add up, then the next one merge intervals, um, what if the input is already sorted',
+      cards: [],
+    })
+  ),
+  'runListenExtract +cards': await capture(() =>
+    listenExtractLlm.runListenExtract({
+      transcript: 'and now what if you can only use constant extra space',
+      cards: [{ id: 'c1', title: 'Two Sum', statement: 'Given an array of integers and a target, return the indices of two numbers that add up to the target.' }],
+    })
+  ),
   'runDebrief +carry': await capture(() =>
     debriefLlm.runDebrief({
       date: '2026-10-21',
@@ -514,9 +543,20 @@ describe('the request body of every LLM call site', () => {
     // the AI-systems lesson (llm.concept.ts). Phase H4 the twentieth: the
     // story-forge coach turn (llm.forge.ts). The Listen hint ladder
     // (llm.listen.ts) adds two captures of one site: level 2 bare, and level
-    // 5 with thinking, a pick and prior hints — same system and tools.
-    expect(Object.keys(CAPTURED)).toHaveLength(24);
+    // 5 with thinking, a pick and prior hints — same system and tools — and a
+    // third WITH follow-up variants (only the user message grows). The Listen
+    // extraction (llm.listen-extract.ts) is the twenty-second site, captured
+    // with no cards and with one.
+    expect(Object.keys(CAPTURED)).toHaveLength(27);
     expect(Object.keys(GOLDEN)).toEqual(Object.keys(CAPTURED));
+  });
+
+  it('Listen variants only APPEND to the hint message: system and tools are the bare capture\'s', () => {
+    const bare = CAPTURED.runListenHint as { system: unknown; tools: unknown };
+    const v = CAPTURED['runListenHint +variants'] as { system: unknown; tools: unknown; messages: { content: string }[] };
+    expect(JSON.stringify(v.system)).toBe(JSON.stringify(bare.system));
+    expect(JSON.stringify(v.tools)).toBe(JSON.stringify(bare.tools));
+    expect(v.messages[0].content).toMatch(/2\. Now do it in place\. \(current\)/);
   });
 
   it('carry notes only APPEND to the user message: system, tools and the prefix are untouched', () => {
@@ -531,11 +571,16 @@ describe('the request body of every LLM call site', () => {
   });
 
   it('every call reached the usage recorder exactly once, named by its tool', () => {
-    // 24 captures + nothing else: the ledger sees each call once.
-    expect(usageEvents).toHaveLength(24);
+    // 27 captures + nothing else: the ledger sees each call once.
+    expect(usageEvents).toHaveLength(27);
     expect(usageEvents.filter((e) => e.source === 'emit_listen_hint')).toEqual([
       { source: 'emit_listen_hint', role: 'small' },
       { source: 'emit_listen_hint', role: 'small' },
+      { source: 'emit_listen_hint', role: 'small' },
+    ]);
+    expect(usageEvents.filter((e) => e.source === 'emit_listen_extract')).toEqual([
+      { source: 'emit_listen_extract', role: 'small' },
+      { source: 'emit_listen_extract', role: 'small' },
     ]);
     expect(usageEvents.filter((e) => e.source === 'emit_forge_turn')).toEqual([{ source: 'emit_forge_turn', role: 'workhorse' }]);
     expect(usageEvents.filter((e) => e.source === 'emit_concept_grade')).toEqual([{ source: 'emit_concept_grade', role: 'workhorse' }]);

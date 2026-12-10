@@ -325,6 +325,7 @@ describe('user_version — the gate on the expensive steps', () => {
       'v2-code-translations',
       'v3-problems-canonicalized',
       'v5-listen-sessions',
+      'v6-listen-cards',
     ]);
     expect(stepsFrom(db)).toEqual([]);
     expect(stepsFrom(db)).toEqual([]);
@@ -358,8 +359,9 @@ describe('user_version — the gate on the expensive steps', () => {
       'v2-idx-problems-slot',
       'v2-code-translations',
       'v3-problems-canonicalized',
-      // v5's table is missing too, and it self-detects the same way.
+      // v5's table is missing too, and it self-detects the same way (v6 too).
       'v5-listen-sessions',
+      'v6-listen-cards',
     ]);
 
     expect(hasPk(db, 'skill_state', ['topic', 'language'])).toBe(true);
@@ -947,11 +949,11 @@ describe('v3 — problems.canonicalized', () => {
     db.close();
   });
 
-  it('is a step on the way to SCHEMA_VERSION (3, 4 for mock gap cards, 5 for listen sessions)', () => {
+  it('is a step on the way to SCHEMA_VERSION (3, 4 for mock gap cards, 5 for listen sessions, 6 for listen cards)', () => {
     const db = oldDb();
     migrate(db);
     expect(userVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(5);
+    expect(SCHEMA_VERSION).toBe(6);
     db.close();
   });
 
@@ -1320,15 +1322,15 @@ describe('grind sprinkle + near-miss forgiveness — one column, one table', () 
 });
 
 describe('v5 — listen sessions', () => {
-  it('a v4 database gets the table and index, once, and lands on 5', () => {
+  it('a v4 database gets the table and index, once, and lands on the current version', () => {
     const db = migrated();
-    db.exec(`DROP TABLE listen_sessions`);
+    db.exec(`DROP TABLE listen_cards; DROP TABLE listen_sessions`);
     db.pragma('user_version = 4');
-    expect(stepsFrom(db)).toEqual(['v5-listen-sessions']);
+    expect(stepsFrom(db)).toEqual(['v5-listen-sessions', 'v6-listen-cards']);
     expect(columnsOf(db, 'listen_sessions')).toEqual(
       expect.arrayContaining(['id', 'transcript', 'thinking', 'pick', 'identifiedPattern', 'maxLevel', 'namedCorrectly', 'hintCalls', 'liveCalls', 'costUsd', 'language', 'createdAt', 'updatedAt'])
     );
-    expect(userVersion(db)).toBe(5);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
     expect(stepsFrom(db)).toEqual([]);
     db.close();
   });
@@ -1336,8 +1338,53 @@ describe('v5 — listen sessions', () => {
   it('still creates it when the version marker lies', () => {
     const db = migrated();
     db.exec(`DROP TABLE listen_sessions`);
-    expect(userVersion(db)).toBe(5);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
     expect(stepsFrom(db)).toEqual(['v5-listen-sessions']);
+    db.close();
+  });
+});
+
+describe('v6 — listen cards', () => {
+  const v5Db = () => {
+    const db = migrated();
+    db.exec(`DROP TABLE listen_cards; DROP TABLE listen_sessions`);
+    db.exec(`
+      CREATE TABLE listen_sessions (
+        id TEXT PRIMARY KEY, transcript TEXT NOT NULL DEFAULT '', thinking TEXT NOT NULL DEFAULT '', pick TEXT,
+        identifiedPattern TEXT, maxLevel INTEGER NOT NULL DEFAULT 0, namedCorrectly INTEGER,
+        hintCalls INTEGER NOT NULL DEFAULT 0, liveCalls INTEGER NOT NULL DEFAULT 0, costUsd REAL NOT NULL DEFAULT 0,
+        language TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+      );
+      INSERT INTO listen_sessions VALUES ('s-old-1', 'longest substring without repeats', '', 'two-pointer', 'sliding-window', 3, 0, 2, 1, 0.0004, 'javascript', '2026-12-09T10:00:00.000Z', '2026-12-09T10:05:00.000Z');
+    `);
+    db.pragma('user_version = 5');
+    return db;
+  };
+
+  it('a v5 database gets listen_cards, the extract counters, and every old session as its card c1', () => {
+    const db = v5Db();
+    expect(stepsFrom(db)).toEqual(['v6-listen-cards']);
+    expect(userVersion(db)).toBe(6);
+    expect(columnsOf(db, 'listen_sessions')).toEqual(expect.arrayContaining(['extractCalls', 'extractLiveCalls']));
+    const cards = db.prepare(`SELECT * FROM listen_cards`).all();
+    expect(cards).toEqual([
+      expect.objectContaining({
+        sessionId: 's-old-1',
+        cardId: 'c1',
+        statement: 'longest substring without repeats',
+        variants: '[]',
+        pick: 'two-pointer',
+        identifiedPattern: 'sliding-window',
+        maxLevel: 3,
+        namedCorrectly: 0,
+        hintCalls: 2,
+        liveCalls: 1,
+      }),
+    ]);
+    // The session row itself is untouched.
+    expect(db.prepare(`SELECT transcript, costUsd FROM listen_sessions`).get()).toEqual({ transcript: 'longest substring without repeats', costUsd: 0.0004 });
+    expect(stepsFrom(db)).toEqual([]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM listen_cards`).get()).toEqual({ n: 1 });
     db.close();
   });
 });
