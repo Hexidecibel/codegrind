@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Ear,
   Briefcase,
   CalendarClock,
   MessagesSquare,
@@ -628,6 +629,9 @@ function DayDetails({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Link to="/patterns" className={quietLink}>
               <Shapes className="h-3.5 w-3.5" aria-hidden /> Pattern shapes
+            </Link>
+            <Link to="/listen" className={quietLink} title="Say or paste a problem, get help at the level you choose">
+              <Ear className="h-3.5 w-3.5" aria-hidden /> Listen
             </Link>
             {!state.refresh.on && storyBank && (
               <Link to="/stories" className={quietLink} title="Draft a behavioral story by voice">
