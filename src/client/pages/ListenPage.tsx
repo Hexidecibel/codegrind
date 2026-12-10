@@ -7,6 +7,14 @@
 // call per click; "One more" climbs exactly one rung and the hints stack.
 // Levels 1-2 never name the pattern (the server filters them too).
 //
+// Phase 2 (all opt-in, mic only):
+//   * two streams — speech lands in "Problem" or "My thinking" (button / Alt+S);
+//   * push-to-talk — hold the PTT key (default backtick, changeable) to talk,
+//     tap it to toggle hands-free. It is the only plain key taken while you type;
+//   * live coach (off by default) — after a ~2.5s pause in NEW thinking-aloud,
+//     one hint at the CURRENT level (never escalates). Guards in live-coach.ts:
+//     8s gap, >= 8 new words, 15 per problem, stops after 2 min of silence.
+//
 // Built to work in a narrow (~400px) popped-out window: one column, no
 // side-by-side layout below `sm`.
 
@@ -14,16 +22,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { AlertTriangle, ChevronUp, Ear, Eye, Lightbulb, Loader2, Mic, MicOff, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ChevronUp, Ear, Eye, Keyboard, Lightbulb, Loader2, Mic, MicOff, Radio, RotateCcw, Sparkles } from 'lucide-react';
 import { TOPICS, type Topic } from '@/shared/types';
 import {
   LISTEN_LEVELS,
+  LISTEN_LIVE_CAP,
   clampLevel,
   nextLevel,
   type ListenHintResponse,
   type ListenLevel,
   type ListenRevealResponse,
 } from '@/shared/listen';
+import { createLiveCoach, type LiveCoach, type LiveStopReason } from '@/shared/live-coach';
+import { PTT_DEFAULT_KEY, isBindableKey, isPttKey, isStreamSwitchKey, keyLabel, pttDown, pttUp } from '@/client/lib/ptt';
 import { getListenEstimate, listenHint, listenReveal } from '@/client/lib/api';
 import { humanize } from '@/client/lib/format';
 import { useLocalStorage } from '@/client/hooks/useLocalStorage';
@@ -37,7 +48,10 @@ interface ShownHint {
   text: string;
   pattern: Topic | null;
   filtered: boolean;
+  live: boolean;
 }
+
+type Stream = 'problem' | 'thinking';
 
 const usd = (n: number | null | undefined) => (n == null ? '—' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(3)}`);
 const appendText = (prev: string, chunk: string) => (prev.trim() ? `${prev.replace(/\s+$/, '')} ${chunk}` : chunk);
@@ -56,7 +70,37 @@ export function ListenPage() {
   const [sessionCost, setSessionCost] = useState(0);
   const [estimate, setEstimate] = useState<number | null>(null);
 
-  const speech = useSpeechRecognition((chunk) => setTranscript((t) => appendText(t, chunk)));
+  const [stream, setStream] = useState<Stream>('problem');
+  const [pttKey, setPttKey] = useLocalStorage<string>('cg.listen.pttKey', PTT_DEFAULT_KEY);
+  const [binding, setBinding] = useState(false);
+  const [liveOn, setLiveOn] = useState(false);
+  const [liveCalls, setLiveCalls] = useState(0);
+  const [liveInFlight, setLiveInFlight] = useState(false);
+  const [liveStopped, setLiveStopped] = useState<LiveStopReason | null>(null);
+
+  // Refs for the speech / key / coach callbacks, which outlive a render.
+  const streamRef = useRef(stream);
+  streamRef.current = stream;
+  const thinkingRef = useRef(thinking);
+  const coachRef = useRef<LiveCoach | null>(null);
+  const liveCallsRef = useRef(liveCalls);
+  liveCallsRef.current = liveCalls;
+
+  const setThinkingText = useCallback((next: string) => {
+    thinkingRef.current = next;
+    setThinking(next);
+  }, []);
+
+  const speech = useSpeechRecognition((chunk) => {
+    if (streamRef.current === 'thinking') {
+      const next = appendText(thinkingRef.current, chunk);
+      setThinkingText(next);
+      coachRef.current?.heard(next);
+    } else {
+      setTranscript((t) => appendText(t, chunk));
+      coachRef.current?.poke();
+    }
+  });
 
   useEffect(() => {
     getListenEstimate()
@@ -68,34 +112,67 @@ export function ListenPage() {
   const canMore = topLevel === null ? chosen === 0 : topLevel < 5;
 
   const ask = useCallback(
-    async (lv: ListenLevel) => {
+    async (lv: ListenLevel, live = false, thinkingText = thinking) => {
       if (busy) return;
       if (!transcript.trim()) {
-        setError('Say or type the problem first.');
+        if (!live) setError('Say or type the problem first.');
         return;
       }
       setBusy(true);
-      setError(null);
+      if (!live) setError(null);
       try {
         const r: ListenHintResponse = await listenHint({
           sessionId,
           transcript,
-          thinking,
+          thinking: thinkingText,
           level: lv,
           pick,
           prior: hints.map((h) => h.text),
+          live,
         });
         setSessionId(r.sessionId);
         setSessionCost(r.sessionCostUsd);
-        setHints((hs) => [...hs, { level: r.level, text: r.text, pattern: r.pattern, filtered: r.filtered }]);
+        setLiveCalls(r.liveCalls);
+        setHints((hs) => [...hs, { level: r.level, text: r.text, pattern: r.pattern, filtered: r.filtered, live }]);
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        const msg = e instanceof Error ? e.message : String(e);
+        if (live && /capped/i.test(msg)) coachRef.current?.stop('cap');
+        else setError(msg);
       } finally {
         setBusy(false);
       }
     },
     [busy, hints, pick, sessionId, thinking, transcript]
   );
+
+  // The live coach asks at the CURRENT level: the top hint's, else the chosen one. Never higher.
+  const liveSendRef = useRef<(text: string) => Promise<void>>(async () => {});
+  liveSendRef.current = (text: string) => ask(topLevel ?? chosen, true, text);
+
+  const liveArmed = liveOn && speech.listening && chosen > 0;
+  useEffect(() => {
+    if (!liveArmed) return;
+    setLiveStopped(null);
+    const coach = createLiveCoach({
+      send: (text) => liveSendRef.current(text),
+      onChange: (st) => setLiveInFlight(st.inFlight),
+      onStop: (reason) => {
+        if (reason === 'user') return;
+        setLiveStopped(reason);
+        setLiveOn(false);
+        if (reason === 'silence') speechStopRef.current();
+      },
+      config: { cap: Math.max(0, LISTEN_LIVE_CAP - liveCallsRef.current) },
+    });
+    coachRef.current = coach;
+    return () => {
+      coach.stop('user');
+      if (coachRef.current === coach) coachRef.current = null;
+      setLiveInFlight(false);
+    };
+  }, [liveArmed]);
+  const speechStopRef = useRef(speech.stop);
+  speechStopRef.current = speech.stop;
 
   const doReveal = useCallback(async () => {
     if (!pick) {
@@ -122,14 +199,18 @@ export function ListenPage() {
   const reset = useCallback(() => {
     speech.stop();
     setTranscript('');
-    setThinking('');
+    setThinkingText('');
+    setLiveOn(false);
+    setLiveCalls(0);
+    setLiveStopped(null);
+    setStream('problem');
     setPick(null);
     setSessionId(null);
     setHints([]);
     setReveal(null);
     setError(null);
     setSessionCost(0);
-  }, [speech]);
+  }, [speech, setThinkingText]);
 
   // Ctrl/⌘+Enter: the primary action (Reveal at 0 before any hint, else hint / one more).
   const primary = useMemo(() => {
@@ -139,16 +220,62 @@ export function ListenPage() {
   }, [ask, canMore, chosen, doReveal, hints.length, more]);
   const primaryRef = useRef(primary);
   primaryRef.current = primary;
+
+  // Keys. Ctrl/⌘+Enter = primary; Alt+S = switch stream; the PTT key = hold to talk / tap to toggle.
+  // The PTT key is taken even inside a textarea (that is the one exception); nothing else is.
+  const keyState = useRef({ pttKey, binding, speech });
+  keyState.current = { pttKey, binding, speech };
+  const pressRef = useRef<{ at: number; wasOn: boolean } | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onDown = (e: KeyboardEvent) => {
+      const k = keyState.current;
+      if (k.binding) {
+        e.preventDefault();
+        if (e.key === 'Escape') setBinding(false);
+        else if (isBindableKey(e)) {
+          setPttKey(e.key);
+          setBinding(false);
+        }
+        return;
+      }
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         primaryRef.current?.();
+        return;
       }
+      if (isStreamSwitchKey(e)) {
+        e.preventDefault();
+        setStream((s) => (s === 'problem' ? 'thinking' : 'problem'));
+        return;
+      }
+      if (!k.speech.supported || !isPttKey(e, k.pttKey)) return;
+      e.preventDefault();
+      if (e.repeat || pressRef.current) return;
+      pressRef.current = { at: performance.now(), wasOn: k.speech.listening };
+      if (pttDown(k.speech.listening).start) k.speech.start();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    const onUp = (e: KeyboardEvent) => {
+      const press = pressRef.current;
+      if (!press || e.key !== keyState.current.pttKey) return;
+      e.preventDefault();
+      pressRef.current = null;
+      if (pttUp(press.wasOn, performance.now() - press.at) === 'off') keyState.current.speech.stop();
+    };
+    // A held key released outside the window would otherwise leave the mic on.
+    const onBlur = () => {
+      const press = pressRef.current;
+      pressRef.current = null;
+      if (press && !press.wasOn) keyState.current.speech.stop();
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [setPttKey]);
 
   const meta = LISTEN_LEVELS[chosen];
   const started = hints.length > 0 || reveal !== null;
@@ -197,25 +324,69 @@ export function ListenPage() {
           </p>
         </section>
 
-        {/* The problem, heard or typed. */}
+        {/* Mic: which stream it writes to, push-to-talk. */}
         <section className="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold">Problem</h2>
-            {speech.supported ? (
-              <Button
-                size="sm"
-                variant={speech.listening ? 'default' : 'outline'}
-                onClick={speech.toggle}
-                className="ml-auto gap-1.5"
-                aria-pressed={speech.listening}
-              >
-                {speech.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                {speech.listening ? 'Stop' : 'Mic'}
-              </Button>
-            ) : (
-              <span className="ml-auto text-[11px] text-muted-foreground">No speech input in this browser: type or paste.</span>
-            )}
-          </div>
+          {speech.supported ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={speech.listening ? 'default' : 'outline'}
+                  onClick={speech.toggle}
+                  className="gap-1.5"
+                  aria-pressed={speech.listening}
+                >
+                  {speech.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {speech.listening ? 'Stop' : 'Mic'}
+                </Button>
+                <span className="text-xs text-muted-foreground">into</span>
+                <div className="inline-flex rounded-md border border-border p-0.5" role="radiogroup" aria-label="Speech goes to">
+                  {(['problem', 'thinking'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      role="radio"
+                      aria-checked={stream === st}
+                      onClick={() => setStream(st)}
+                      className={cn(
+                        'min-h-8 rounded px-2.5 text-xs transition-colors',
+                        stream === st ? 'bg-primary/15 font-semibold text-primary' : 'text-muted-foreground hover:bg-secondary'
+                      )}
+                    >
+                      {st === 'problem' ? 'Problem' : 'My thinking'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground pointer-coarse:hidden">
+                <Keyboard className="h-3.5 w-3.5" />
+                <span>
+                  Hold <kbd className="rounded border border-border px-1">{keyLabel(pttKey)}</kbd> to talk, tap it to toggle ·{' '}
+                  <kbd className="rounded border border-border px-1">Alt+S</kbd> switches stream.
+                </span>
+                <button type="button" onClick={() => setBinding((v) => !v)} className="underline">
+                  {binding ? 'press a key… (Esc cancels)' : 'change key'}
+                </button>
+              </p>
+              <p className="text-[11px] text-muted-foreground pointer-coarse:hidden">
+                The talk key is the only plain key Listen takes while you type in a box, so it won&apos;t type there; pick another
+                key if you need it. Everything else types normally.
+              </p>
+            </>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">No speech input in this browser: type or paste.</p>
+          )}
+          {speech.error && <p className="text-xs text-destructive-foreground">{speech.error}</p>}
+        </section>
+
+        {/* The problem, heard or typed. */}
+        <section
+          className={cn(
+            'space-y-2 rounded-xl border bg-card p-3 sm:p-4',
+            speech.listening && stream === 'problem' ? 'border-primary' : 'border-border'
+          )}
+        >
+          <h2 className="text-sm font-semibold">Problem</h2>
           <textarea
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
@@ -224,27 +395,67 @@ export function ListenPage() {
             placeholder="Read the problem aloud with the mic on, or type / paste it here."
             className="w-full resize-y rounded-lg border border-border bg-background p-3 text-sm outline-none focus:border-primary"
           />
-          {speech.listening && (
+          {speech.listening && stream === 'problem' && (
             <p className="min-h-4 text-xs italic text-muted-foreground" aria-live="polite">
               {speech.interim || 'listening…'}
             </p>
           )}
-          {speech.error && <p className="text-xs text-destructive-foreground">{speech.error}</p>}
         </section>
 
-        {/* Optional: my thinking. */}
-        <section className="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
+        {/* Optional: my thinking (+ the live coach, which listens to this stream). */}
+        <section
+          className={cn(
+            'space-y-2 rounded-xl border bg-card p-3 sm:p-4',
+            speech.listening && stream === 'thinking' ? 'border-primary' : 'border-border'
+          )}
+        >
           <h2 className="text-sm font-semibold">
             My thinking <span className="font-normal text-muted-foreground">(optional{chosen === 0 ? ' — your approach' : ' — the hint confirms or redirects it'})</span>
           </h2>
           <textarea
             value={thinking}
-            onChange={(e) => setThinking(e.target.value)}
+            onChange={(e) => setThinkingText(e.target.value)}
             rows={3}
             {...ANSWER_TEXTAREA}
-            placeholder="What you'd try, and roughly what it costs."
+            placeholder="What you'd try, and roughly what it costs. Or think aloud with the mic on this stream."
             className="w-full resize-y rounded-lg border border-border bg-background p-3 text-sm outline-none focus:border-primary"
           />
+          {speech.listening && stream === 'thinking' && (
+            <p className="min-h-4 text-xs italic text-muted-foreground" aria-live="polite">
+              {speech.interim || 'listening…'}
+            </p>
+          )}
+          {speech.supported && chosen > 0 && (
+            <div className="space-y-1 rounded-lg border border-border/60 p-2">
+              <label className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={liveOn}
+                  disabled={liveCalls >= LISTEN_LIVE_CAP}
+                  onChange={(e) => {
+                    setLiveOn(e.target.checked);
+                    setLiveStopped(null);
+                  }}
+                  className="accent-primary"
+                />
+                <Radio className={cn('h-3.5 w-3.5', liveArmed ? 'text-primary' : 'text-muted-foreground')} />
+                <span className="font-semibold">Live coach</span>
+                {liveInFlight && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span className="ml-auto tabular-nums text-muted-foreground">
+                  live {liveCalls}/{LISTEN_LIVE_CAP} · session {usd(sessionCost)}
+                </span>
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                {liveOn && !speech.listening
+                  ? 'Waiting for the mic.'
+                  : liveOn && stream !== 'thinking'
+                    ? 'Switch the mic to My thinking and talk it through.'
+                    : `After you pause thinking aloud, one hint at your current level (${LISTEN_LEVELS[topLevel ?? chosen].label}); it never climbs. ≥8 new words, 8s apart, stops after 2 min quiet.`}
+                {liveStopped === 'cap' && ' Stopped: the 15-call cap for this problem.'}
+                {liveStopped === 'silence' && ' Stopped after 2 minutes of quiet (mic off too).'}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Level 0: name it yourself. */}
@@ -312,6 +523,7 @@ export function ListenPage() {
                     {h.level} · {LISTEN_LEVELS[h.level].label}
                   </span>
                   {h.pattern && <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">{humanize(h.pattern)}</span>}
+                  {h.live && <span className="rounded border border-border px-1">live</span>}
                   {h.filtered && <span title="A sentence that named the pattern was removed at this level.">filtered</span>}
                 </div>
                 <div className="prose-cg text-sm">

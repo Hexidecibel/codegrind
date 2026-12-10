@@ -5,12 +5,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ListenPage } from './ListenPage';
 
-function withLevel(level: string | null) {
+function withLevel(level: string | null, extra: Record<string, unknown> = {}, store: Record<string, string> = {}) {
   vi.stubGlobal('window', {
-    localStorage: { getItem: (k: string) => (k === 'cg.listen.level' ? level : null), setItem() {} },
+    localStorage: { getItem: (k: string) => (k === 'cg.listen.level' ? level : (store[k] ?? null)), setItem() {} },
     innerWidth: 400,
+    ...extra,
   });
 }
+class FakeRecognition {}
 const render = () =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={['/listen']}>
@@ -43,5 +45,24 @@ describe('ListenPage', () => {
   it('remembers the chosen level', () => {
     withLevel('4');
     expect(render()).toContain('Help level: 4 · Approach');
+  });
+
+  it('with speech: stream switch, push-to-talk rule, and the live coach (off, 0/15)', () => {
+    withLevel('2', { webkitSpeechRecognition: FakeRecognition });
+    const html = render();
+    expect(html).toContain('My thinking</button>');
+    expect(html).toMatch(/Hold <kbd[^>]*>`<\/kbd> to talk, tap it to toggle/);
+    expect(html).toContain('Alt+S');
+    expect(html).toContain('only plain key Listen takes');
+    expect(html).toContain('Live coach');
+    expect(html).toContain('live 0/15');
+    expect(html).not.toMatch(/type="checkbox"[^>]*checked/);
+  });
+
+  it('uses the saved push-to-talk key; no live coach at level 0', () => {
+    withLevel('0', { webkitSpeechRecognition: FakeRecognition }, { 'cg.listen.pttKey': JSON.stringify('F8') });
+    const html = render();
+    expect(html).toMatch(/Hold <kbd[^>]*>F8<\/kbd>/);
+    expect(html).not.toContain('Live coach');
   });
 });
