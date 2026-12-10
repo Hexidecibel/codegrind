@@ -161,6 +161,10 @@ describe('extraction proposals', () => {
   it('extractRefs lists cards that have problem text', () => {
     const s = run(initialCards(1), { type: 'raw', text: 'two sum' }, { type: 'new', level: 1 });
     expect(extractRefs(s)).toEqual([{ id: 'c1', title: '', statement: 'two sum' }]);
+    // The card being extracted from only counts once it has a clean statement.
+    expect(extractRefs(s, 'c1')).toEqual([]);
+    const t = run(initialCards(1), { type: 'raw', text: 'um two sum' }, { type: 'statement', text: 'Two sum.' });
+    expect(extractRefs(t, 'c1')).toEqual([{ id: 'c1', title: '', statement: 'Two sum.' }]);
   });
 
   it('reset starts over', () => {

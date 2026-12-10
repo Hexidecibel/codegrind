@@ -146,10 +146,15 @@ export function cardLabel(c: ListenCard, index: number): string {
   return words.length > 4 ? `${head}…` : head;
 }
 
-/** The cards an extraction may attribute follow-ups to (established ones only). */
-export function extractRefs(s: CardsState): { id: string; title: string; statement: string }[] {
+/**
+ * The cards an extraction may attribute follow-ups to. `skipRawOf`: the card
+ * whose RAW text is the transcript being extracted; it only counts if it
+ * already has a clean statement (otherwise the model would see the same mess
+ * twice and call every problem in it a repeat).
+ */
+export function extractRefs(s: CardsState, skipRawOf?: string): { id: string; title: string; statement: string }[] {
   return s.cards
-    .filter((c) => problemText(c))
+    .filter((c) => (c.id === skipRawOf ? !!c.statement.trim() : !!problemText(c)))
     .map((c) => ({ id: c.id, title: c.title, statement: problemText(c).slice(0, 1200) }));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBindableKey, isPttKey, isStreamSwitchKey, pttDown, pttUp } from './ptt';
+import { isBindableKey, isNewProblemKey, isPttKey, isStreamSwitchKey, pttDown, pttUp } from './ptt';
 
 describe('ptt', () => {
   it('matches the bare PTT key only', () => {
@@ -21,6 +21,9 @@ describe('ptt', () => {
   it('stream switch is Alt+S by physical key; bindable keys exclude chords and typing keys', () => {
     expect(isStreamSwitchKey({ key: 'ß', code: 'KeyS', altKey: true })).toBe(true);
     expect(isStreamSwitchKey({ key: 's', code: 'KeyS' })).toBe(false);
+    expect(isNewProblemKey({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
+    expect(isNewProblemKey({ key: 'n', code: 'KeyN' })).toBe(false);
+    expect(isNewProblemKey({ key: 'n', code: 'KeyN', altKey: true, ctrlKey: true })).toBe(false);
     expect(isBindableKey({ key: '`' })).toBe(true);
     expect(isBindableKey({ key: 'F8' })).toBe(true);
     expect(isBindableKey({ key: ' ' })).toBe(false);

@@ -41,6 +41,7 @@ import type {
 } from '@/shared/types';
 import type { Language } from '@/shared/languages';
 import type { ListenHintRequest, ListenHintResponse, ListenRevealRequest, ListenRevealResponse, ListenSessionRow } from '@/shared/listen';
+import type { ListenExtractRequest, ListenExtractResponse } from '@/shared/listen-extract';
 import type {
   MockEndEvent,
   MockEndRequest,
@@ -814,9 +815,22 @@ export function getListenHistory(): Promise<{ sessions: ListenSessionRow[] }> {
   return request<{ sessions: ListenSessionRow[] }>('/api/listen/history');
 }
 
-/** GET /api/listen/estimate — typical cost of one hint (null = unpriced). */
-export function getListenEstimate(): Promise<{ hintEstimateUsd: number | null }> {
-  return request<{ hintEstimateUsd: number | null }>('/api/listen/estimate');
+/** POST /api/listen/extract — ONE small model call: a messy transcript → clean problem cards + follow-ups. */
+export function listenExtract(req: ListenExtractRequest): Promise<ListenExtractResponse> {
+  return request<ListenExtractResponse>('/api/listen/extract', { method: 'POST', body: JSON.stringify(req) });
+}
+
+export interface ListenEstimate {
+  hintEstimateUsd: number | null;
+  extractEstimateUsd: number | null;
+  /** True = an average of recent recorded calls; false = a guess from a typical shape. */
+  hintFromLedger: boolean;
+  extractFromLedger: boolean;
+}
+
+/** GET /api/listen/estimate — cost of one hint / one extraction (recent actual average, else a guess; null = unpriced). */
+export function getListenEstimate(): Promise<ListenEstimate> {
+  return request<ListenEstimate>('/api/listen/estimate');
 }
 
 // ---------------------------------------------------------------------------

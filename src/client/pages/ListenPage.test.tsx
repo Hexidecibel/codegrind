@@ -32,6 +32,17 @@ describe('ListenPage', () => {
     expect(html).not.toContain('Your pattern');
   });
 
+  it('starts with one card tab, a New problem button, Extract problems and Add follow-up', () => {
+    withLevel(null);
+    const html = render();
+    expect(html).toMatch(/role="tab" aria-selected="true"[^>]*>.*Problem 1/);
+    expect(html).toContain('New problem');
+    expect(html).toContain('Extract problems');
+    expect(html).toContain('Add follow-up');
+    expect(html).not.toContain('No problem found');
+    expect(html).not.toContain('Looks like a new problem');
+  });
+
   it('level 0 shows the pattern picker and a free Reveal, no hint button', () => {
     withLevel('0');
     const html = render();
@@ -53,6 +64,8 @@ describe('ListenPage', () => {
     expect(html).toContain('My thinking</button>');
     expect(html).toMatch(/Hold <kbd[^>]*>`<\/kbd> to talk, tap it to toggle/);
     expect(html).toContain('Alt+S');
+    expect(html).toContain('Alt+N');
+    expect(html).toContain('0/6 this session');
     expect(html).toContain('only plain key Listen takes');
     expect(html).toContain('Live coach');
     expect(html).toContain('live 0/15');

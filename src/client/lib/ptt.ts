@@ -8,7 +8,8 @@
 // The PTT key is the ONE plain key Listen takes even while you type in a
 // textarea (so with the default backtick, you can't type a backtick there; pick
 // another key if you need one). Everything else typed in a textarea passes
-// through. The stream switch uses Alt+S, a chord, so it never eats a letter.
+// through. The stream switch (Alt+S) and New problem (Alt+N) are chords, so they
+// never eat a letter.
 
 export const PTT_DEFAULT_KEY = '`';
 export const PTT_TAP_MS = 250;
@@ -30,6 +31,11 @@ export function isPttKey(e: KeyLike, pttKey: string): boolean {
 /** Alt+S (by physical key, so macOS's Option-S "ß" still counts). */
 export function isStreamSwitchKey(e: KeyLike): boolean {
   return !!e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's');
+}
+
+/** Alt+N: a new problem card (physical key, so macOS's Option-N dead key still counts). */
+export function isNewProblemKey(e: KeyLike): boolean {
+  return !!e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyN' || e.key.toLowerCase() === 'n');
 }
 
 /** Keys that can't be a PTT key: modifiers, Enter/Tab/Escape, and space (it would eat typing). */
