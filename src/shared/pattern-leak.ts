@@ -227,3 +227,47 @@ export function stripExampleSections(text: string): string {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+// -----------------------------------------------------------------------------
+// stripPatternNames — the STRICT variant, for Listen's low help levels
+// -----------------------------------------------------------------------------
+// stripPatternLeaks keeps a bare mention because a statement may be ABOUT a
+// structure. A Listen hint at level 1 (Nudge) or 2 (Clue) has no such excuse:
+// any sentence that names a technique at all — directive or not — gives away
+// the very thing the level withholds. So this drops every sentence that
+// mentions TECHNIQUE or one of `extraTerms` (the identified topic's own name,
+// e.g. "intervals", "trie"). Returns '' when nothing survives; the caller
+// decides on a fallback.
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** True when `text` names a technique or any of `extraTerms` anywhere. */
+export function mentionsPatternName(text: string, extraTerms: readonly string[] = []): boolean {
+  return nameRe(extraTerms).test(text);
+}
+
+function nameRe(extraTerms: readonly string[]): RegExp {
+  const extras = extraTerms
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2)
+    .map((t) => String.raw`\b${escapeRe(t).replace(/[- ]/g, '[- ]?')}s?\b`);
+  return new RegExp([TECHNIQUE, ...extras].join('|'), 'i');
+}
+
+/** Drop every sentence that names a technique or an extra term. Pure. */
+export function stripPatternNames(text: string, extraTerms: readonly string[] = []): string {
+  if (!text) return '';
+  const re = nameRe(extraTerms);
+  return text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !re.test(s))
+        .join(' ')
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
