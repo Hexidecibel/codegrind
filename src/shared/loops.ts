@@ -2,7 +2,10 @@
 // loops — target interview loops (Phase H2), and the pure date rules on them
 // =============================================================================
 // A loop is one company's interview day: a date and the round types it will
-// have. The nearest upcoming loop drives four things:
+// have. The date may be NOT SET yet (null: the call is not booked) — an
+// undated loop still counts as upcoming for its focus flags (concept and prompt
+// tilt) but drives no countdown, cap or final review until a date is set.
+// The nearest DATED upcoming loop drives four things:
 //
 //   countdown      Today and the debrief say "9 days to Acme".
 //   spacing cap    no review item or drill card is scheduled PAST the loop's
@@ -35,8 +38,8 @@ export function isRoundType(x: unknown): x is RoundType {
 export interface InterviewLoop {
   id: string;
   company: string;
-  /** The interview day, `YYYY-MM-DD` (local). */
-  date: string;
+  /** The interview day, `YYYY-MM-DD` (local), or null while it is not booked yet. */
+  date: string | null;
   rounds: RoundType[];
   /** A resume-builder job posting this loop is for (job-postings.json `id`). */
   postingId: string | null;
@@ -48,6 +51,12 @@ export interface InterviewLoop {
    * track are prioritised, and AI mock prompts favoured once unlocked.
    */
   aiFocus: boolean;
+  /**
+   * Role prep: a fullstack role on React + Node on AWS serverless (hand-set).
+   * Concept reps lean to the Serverless & AWS and Senior React tracks, and the
+   * serverless mock prompts are favoured once unlocked.
+   */
+  fullstackFocus: boolean;
   createdAt: string;
 }
 
@@ -111,14 +120,19 @@ export function isDay(x: unknown): x is string {
   return addDays(x, 0) === x; // rejects 2026-02-30
 }
 
-/** The earliest loop on or after `today`, or null. Ties: the first listed. */
-export function nearestLoop<T extends Pick<InterviewLoop, 'date'>>(loops: readonly T[], today: string): T | null {
-  let best: T | null = null;
+/** The earliest DATED loop on or after `today`, or null. Undated loops are skipped. Ties: the first listed. */
+export function nearestLoop<T extends Pick<InterviewLoop, 'date'>>(loops: readonly T[], today: string): (T & { date: string }) | null {
+  let best: (T & { date: string }) | null = null;
   for (const l of loops) {
-    if (l.date < today) continue;
-    if (!best || l.date < best.date) best = l;
+    if (l.date === null || l.date < today) continue;
+    if (!best || l.date < best.date) best = l as T & { date: string };
   }
   return best;
+}
+
+/** A loop that is today or later — or undated (not booked yet, so still ahead). */
+export function isUpcomingLoop(l: Pick<InterviewLoop, 'date'>, today: string): boolean {
+  return l.date === null || l.date >= today;
 }
 
 /**
@@ -190,11 +204,26 @@ export function countdownPhrase(daysLeft: number): string {
 /** Validate a loop body from the client. Returns an error string or the clean fields. */
 export function parseLoopBody(
   body: unknown
-): { ok: true; value: { company: string; date: string; rounds: RoundType[]; postingId: string | null; postingTitle: string | null; aiFocus: boolean } } | { ok: false; error: string } {
+):
+  | {
+      ok: true;
+      value: {
+        company: string;
+        date: string | null;
+        rounds: RoundType[];
+        postingId: string | null;
+        postingTitle: string | null;
+        aiFocus: boolean;
+        fullstackFocus: boolean;
+      };
+    }
+  | { ok: false; error: string } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const company = typeof b.company === 'string' ? b.company.trim().slice(0, 80) : '';
   if (!company) return { ok: false, error: 'company is required' };
-  if (!isDay(b.date)) return { ok: false, error: 'date must be YYYY-MM-DD' };
+  // No date (absent, null or empty) = not booked yet.
+  const date = b.date === undefined || b.date === null || b.date === '' ? null : b.date;
+  if (date !== null && !isDay(date)) return { ok: false, error: 'date must be YYYY-MM-DD, or empty when not booked yet' };
   const rounds = [...new Set(Array.isArray(b.rounds) ? b.rounds.filter(isRoundType) : [])];
   if (!rounds.length) return { ok: false, error: `rounds: pick at least one of ${ROUND_TYPES.join(', ')}` };
   const postingId = typeof b.postingId === 'string' && b.postingId.trim() ? b.postingId.trim().slice(0, 80) : null;
@@ -202,11 +231,24 @@ export function parseLoopBody(
     postingId && typeof b.postingTitle === 'string' && b.postingTitle.trim() ? b.postingTitle.trim().slice(0, 160) : null;
   return {
     ok: true,
-    value: { company, date: b.date, rounds: ROUND_TYPES.filter((r) => rounds.includes(r)), postingId, postingTitle, aiFocus: b.aiFocus === true },
+    value: {
+      company,
+      date,
+      rounds: ROUND_TYPES.filter((r) => rounds.includes(r)),
+      postingId,
+      postingTitle,
+      aiFocus: b.aiFocus === true,
+      fullstackFocus: b.fullstackFocus === true,
+    },
   };
 }
 
-/** Any upcoming loop (today or later) is AI-focused. */
+/** Any upcoming loop (today or later, or undated) is AI-focused. */
 export function anyAiFocusedLoop(loops: readonly Pick<InterviewLoop, 'date' | 'aiFocus'>[], today: string): boolean {
-  return loops.some((l) => l.date >= today && l.aiFocus);
+  return loops.some((l) => isUpcomingLoop(l, today) && l.aiFocus);
+}
+
+/** Any upcoming loop (today or later, or undated) is a fullstack serverless role. */
+export function anyFullstackFocusedLoop(loops: readonly Pick<InterviewLoop, 'date' | 'fullstackFocus'>[], today: string): boolean {
+  return loops.some((l) => isUpcomingLoop(l, today) && l.fullstackFocus);
 }

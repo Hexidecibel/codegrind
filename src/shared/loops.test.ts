@@ -10,6 +10,9 @@ import {
   loopCountdown,
   loopMockKinds,
   nearestLoop,
+  isUpcomingLoop,
+  anyAiFocusedLoop,
+  anyFullstackFocusedLoop,
   parseLoopBody,
   type InterviewLoop,
 } from './loops.js';
@@ -22,6 +25,7 @@ const loop = (id: string, date: string, rounds: InterviewLoop['rounds'] = ['codi
   postingId: null,
   postingTitle: null,
   aiFocus: false,
+  fullstackFocus: false,
   createdAt: '2026-10-01T00:00:00.000Z',
 });
 
@@ -81,12 +85,31 @@ describe('mock rotation kinds', () => {
   });
 });
 
+describe('undated loops', () => {
+  const undated: InterviewLoop = { ...loop('u', '2026-10-25'), date: null, fullstackFocus: true };
+  it('are upcoming but never the nearest (no countdown, cap or final review)', () => {
+    expect(isUpcomingLoop(undated, '2030-01-01')).toBe(true);
+    expect(nearestLoop([undated], '2026-10-01')).toBeNull();
+    expect(nearestLoop([undated, loop('d', '2026-10-25')], '2026-10-01')?.id).toBe('d');
+  });
+  it('still drive the focus flags', () => {
+    expect(anyFullstackFocusedLoop([undated], '2030-01-01')).toBe(true);
+    expect(anyFullstackFocusedLoop([{ ...loop('p', '2026-10-01'), fullstackFocus: true }], '2026-10-02')).toBe(false);
+    expect(anyAiFocusedLoop([undated], '2030-01-01')).toBe(false);
+  });
+});
+
 describe('parseLoopBody', () => {
   it('validates and normalises', () => {
     expect(parseLoopBody({ company: ' Acme ', date: '2026-11-02', rounds: ['behavioral', 'coding', 'bogus', 'coding'] })).toEqual({
       ok: true,
-      value: { company: 'Acme', date: '2026-11-02', rounds: ['coding', 'behavioral'], postingId: null, postingTitle: null, aiFocus: false },
+      value: { company: 'Acme', date: '2026-11-02', rounds: ['coding', 'behavioral'], postingId: null, postingTitle: null, aiFocus: false, fullstackFocus: false },
     });
+    // Not booked yet: absent, null or '' date.
+    for (const date of [undefined, null, '']) {
+      const r = parseLoopBody({ company: 'Acme', date, rounds: ['coding'], fullstackFocus: true });
+      expect(r).toMatchObject({ ok: true, value: { date: null, fullstackFocus: true } });
+    }
     expect(parseLoopBody({ company: '', date: '2026-11-02', rounds: ['coding'] }).ok).toBe(false);
     expect(parseLoopBody({ company: 'A', date: '11/02', rounds: ['coding'] }).ok).toBe(false);
     expect(parseLoopBody({ company: 'A', date: '2026-11-02', rounds: [] }).ok).toBe(false);

@@ -579,6 +579,8 @@ export interface MockPromptOption {
   familiar: boolean;
   /** Phase H3: an AI/LLM system-design prompt. */
   ai?: boolean;
+  /** A serverless (AWS, role prep) system-design prompt. */
+  serverless?: boolean;
 }
 
 /** GET /api/mocks — recent mocks, newest first. Free. */
@@ -587,8 +589,10 @@ export function listMocks(): Promise<MockListResponse> {
 }
 
 /** GET /api/mock/prompts?kind= — a kind's static prompt bank. Free. */
-export function getMockPrompts(kind: MockKind = 'system-design'): Promise<{ prompts: MockPromptOption[]; aiUnlocked?: boolean }> {
-  return request<{ prompts: MockPromptOption[]; aiUnlocked?: boolean }>(`/api/mock/prompts?kind=${encodeURIComponent(kind)}`);
+export function getMockPrompts(
+  kind: MockKind = 'system-design',
+): Promise<{ prompts: MockPromptOption[]; aiUnlocked?: boolean; serverlessUnlocked?: boolean }> {
+  return request<{ prompts: MockPromptOption[]; aiUnlocked?: boolean; serverlessUnlocked?: boolean }>(`/api/mock/prompts?kind=${encodeURIComponent(kind)}`);
 }
 
 /** GET /api/mock/plan?kind= — a planned kind's competencies and story-bank status. Free (no model). */
@@ -727,12 +731,15 @@ export function checkPatternRecall(patternId: PatternId, answer: string): Promis
 // ---------------------------------------------------------------------------
 export interface LoopBody {
   company: string;
-  date: string;
+  /** YYYY-MM-DD; null or '' = not booked yet. */
+  date: string | null;
   rounds: RoundType[];
   postingId: string | null;
   postingTitle: string | null;
   /** Phase H3: an AI-focused company. */
   aiFocus?: boolean;
+  /** A senior fullstack (React + Node on AWS serverless) role. */
+  fullstackFocus?: boolean;
 }
 
 export function getLoops(): Promise<LoopsResponse> {

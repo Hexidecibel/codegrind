@@ -1176,6 +1176,7 @@ interface LoopDbRow {
   postingId: string | null;
   postingTitle: string | null;
   aiFocus?: number | null;
+  fullstackFocus?: number | null;
   createdAt: string;
 }
 
@@ -1187,21 +1188,32 @@ function toLoop(r: LoopDbRow): InterviewLoop {
   } catch {
     /* a corrupt row reads as no rounds */
   }
-  return { id: r.id, company: r.company, date: r.date, rounds, postingId: r.postingId, postingTitle: r.postingTitle, aiFocus: r.aiFocus === 1, createdAt: r.createdAt };
+  // The column is NOT NULL: an undated loop is stored as ''.
+  return {
+    id: r.id,
+    company: r.company,
+    date: r.date || null,
+    rounds,
+    postingId: r.postingId,
+    postingTitle: r.postingTitle,
+    aiFocus: r.aiFocus === 1,
+    fullstackFocus: r.fullstackFocus === 1,
+    createdAt: r.createdAt,
+  };
 }
 
 let loopStmts: ReturnType<typeof prepareLoops> | null = null;
 function prepareLoops() {
   return {
-    list: db.prepare(`SELECT * FROM interview_loops ORDER BY date ASC, createdAt ASC`),
+    list: db.prepare(`SELECT * FROM interview_loops ORDER BY (date = '') ASC, date ASC, createdAt ASC`),
     get: db.prepare(`SELECT * FROM interview_loops WHERE id = ?`),
     insert: db.prepare(`
-      INSERT INTO interview_loops (id, company, date, rounds, postingId, postingTitle, aiFocus, createdAt, updatedAt)
-      VALUES (@id, @company, @date, @rounds, @postingId, @postingTitle, @aiFocus, @now, @now)
+      INSERT INTO interview_loops (id, company, date, rounds, postingId, postingTitle, aiFocus, fullstackFocus, createdAt, updatedAt)
+      VALUES (@id, @company, @date, @rounds, @postingId, @postingTitle, @aiFocus, @fullstackFocus, @now, @now)
     `),
     update: db.prepare(`
       UPDATE interview_loops SET company = @company, date = @date, rounds = @rounds,
-        postingId = @postingId, postingTitle = @postingTitle, aiFocus = @aiFocus, updatedAt = @now
+        postingId = @postingId, postingTitle = @postingTitle, aiFocus = @aiFocus, fullstackFocus = @fullstackFocus, updatedAt = @now
       WHERE id = @id
     `),
     remove: db.prepare(`DELETE FROM interview_loops WHERE id = ?`),
@@ -1220,20 +1232,34 @@ export function getLoop(id: string): InterviewLoop | null {
 
 export interface LoopFields {
   company: string;
-  date: string;
+  /** null = not booked yet. */
+  date: string | null;
   rounds: RoundType[];
   postingId: string | null;
   postingTitle: string | null;
   aiFocus?: boolean;
+  fullstackFocus?: boolean;
+}
+
+function loopParams(id: string, f: LoopFields, now: Date) {
+  return {
+    id,
+    ...f,
+    date: f.date ?? '',
+    rounds: JSON.stringify(f.rounds),
+    aiFocus: f.aiFocus ? 1 : 0,
+    fullstackFocus: f.fullstackFocus ? 1 : 0,
+    now: now.toISOString(),
+  };
 }
 
 export function insertLoop(id: string, f: LoopFields, now = new Date()): InterviewLoop {
-  LS().insert.run({ id, ...f, rounds: JSON.stringify(f.rounds), aiFocus: f.aiFocus ? 1 : 0, now: now.toISOString() });
+  LS().insert.run(loopParams(id, f, now));
   return getLoop(id)!;
 }
 
 export function updateLoop(id: string, f: LoopFields, now = new Date()): InterviewLoop | null {
-  const res = LS().update.run({ id, ...f, rounds: JSON.stringify(f.rounds), aiFocus: f.aiFocus ? 1 : 0, now: now.toISOString() });
+  const res = LS().update.run(loopParams(id, f, now));
   return res.changes ? getLoop(id) : null;
 }
 

@@ -550,8 +550,8 @@ export function behavioralLoopDays(now = new Date()): number | null {
   try {
     const d = today(now);
     const days = listLoops()
-      .filter((l) => l.date >= d && l.rounds.some((r) => r === 'behavioral' || r === 'project-deep-dive'))
-      .map((l) => Math.round((dayStartMs(l.date, todayTz()) - dayStartMs(d, todayTz())) / DAY_MS));
+      .filter((l) => l.date !== null && l.date >= d && l.rounds.some((r) => r === 'behavioral' || r === 'project-deep-dive'))
+      .map((l) => Math.round((dayStartMs(l.date!, todayTz()) - dayStartMs(d, todayTz())) / DAY_MS));
     return days.length ? Math.min(...days) : null;
   } catch {
     return null;

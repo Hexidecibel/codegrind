@@ -641,6 +641,10 @@ export function migrate(db: Database, opts: MigrateOptions = {}): void {
       `);
       if (tableExists(db, 'daily_sessions')) addColumnIfMissing(db, 'daily_sessions', 'conceptPick', 'TEXT');
       if (tableExists(db, 'interview_loops')) addColumnIfMissing(db, 'interview_loops', 'aiFocus', 'INTEGER NOT NULL DEFAULT 0');
+      // Role prep, additive: the loop is a fullstack serverless role (concept
+      // reps lean Serverless & AWS / Senior React). An undated loop needs no
+      // column change: its date is stored as ''.
+      if (tableExists(db, 'interview_loops')) addColumnIfMissing(db, 'interview_loops', 'fullstackFocus', 'INTEGER NOT NULL DEFAULT 0');
 
       // Phase H4 (story forge). Additive, always-run: one row per forge session —
       // the seed, the coach/candidate turns, the latest STAR draft, and what was

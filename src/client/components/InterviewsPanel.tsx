@@ -13,6 +13,7 @@ import {
   ROUND_TYPES,
   countdownPhrase,
   daysBetween,
+  isUpcomingLoop,
   type InterviewLoop,
   type JobPosting,
   type RoundType,
@@ -22,7 +23,7 @@ import { Button } from '@/client/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useStoryBankEnabled } from '@/client/lib/integrations';
 
-const EMPTY: LoopBody = { company: '', date: '', rounds: ['coding', 'system-design', 'behavioral'], postingId: null, postingTitle: null, aiFocus: false };
+const EMPTY: LoopBody = { company: '', date: '', rounds: ['coding', 'system-design', 'behavioral'], postingId: null, postingTitle: null, aiFocus: false, fullstackFocus: false };
 
 function LoopForm({
   initial,
@@ -84,8 +85,8 @@ function LoopForm({
           <input className={input} value={body.company} maxLength={80} onChange={(e) => setBody({ ...body, company: e.target.value })} />
         </label>
         <label className="space-y-1 text-xs text-muted-foreground">
-          Interview date
-          <input type="date" className={input} value={body.date} onChange={(e) => setBody({ ...body, date: e.target.value })} />
+          Interview date <span className="text-[11px]">(leave empty if not booked yet)</span>
+          <input type="date" className={input} value={body.date ?? ''} onChange={(e) => setBody({ ...body, date: e.target.value || null })} />
         </label>
       </div>
       <div className="space-y-1">
@@ -105,9 +106,6 @@ function LoopForm({
             </button>
           ))}
         </div>
-        {body.rounds.includes('project-deep-dive') && (
-          <p className="text-[11px] text-muted-foreground">Project deep-dive mocks are not built yet; the rotation ignores that round for now.</p>
-        )}
       </div>
       <label className="flex items-start gap-2 text-xs text-muted-foreground">
         <input
@@ -119,6 +117,18 @@ function LoopForm({
         <span>
           AI-focused company — prioritise the AI-systems concept reps and track, and favour AI system-design prompts once
           they are unlocked.
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={!!body.fullstackFocus}
+          onChange={(e) => setBody({ ...body, fullstackFocus: e.target.checked })}
+        />
+        <span>
+          Fullstack serverless role — prioritise the Serverless &amp; AWS and Senior React concept tracks, and favour the
+          serverless system-design prompts once they are unlocked.
         </span>
       </label>
       {postingsOn && (
@@ -146,7 +156,7 @@ function LoopForm({
       )}
       {error && <p className="text-xs text-destructive-foreground">{error}</p>}
       <div className="flex gap-2">
-        <Button size="sm" onClick={save} disabled={saving || !body.company.trim() || !body.date || !body.rounds.length}>
+        <Button size="sm" onClick={save} disabled={saving || !body.company.trim() || !body.rounds.length}>
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Save'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel} disabled={saving}>
@@ -176,8 +186,10 @@ export function InterviewsPanel({ today, onChange }: { today: string; onChange: 
     onChange();
   };
 
-  const upcoming = (loops ?? []).filter((l) => l.date >= today);
-  const past = (loops ?? []).filter((l) => l.date < today);
+  const upcoming = (loops ?? []).filter((l) => isUpcomingLoop(l, today));
+  const past = (loops ?? []).filter((l) => !isUpcomingLoop(l, today));
+  const when = (l: InterviewLoop) =>
+    l.date === null ? 'date not set' : `${l.date} · ${l.date < today ? 'past' : countdownPhrase(daysBetween(today, l.date))}`;
 
   return (
     <section className="rounded-xl border border-border bg-card p-3 sm:p-4">
@@ -188,7 +200,7 @@ export function InterviewsPanel({ today, onChange }: { today: string; onChange: 
           {loops === null
             ? ''
             : upcoming.length
-              ? `${upcoming.length} upcoming · next ${upcoming[0].company} ${countdownPhrase(daysBetween(today, upcoming[0].date))}`
+              ? `${upcoming.length} upcoming · next ${upcoming[0].company} ${upcoming[0].date === null ? '(date not set)' : countdownPhrase(daysBetween(today, upcoming[0].date))}`
               : 'none planned — add one to aim spacing and mocks at it'}
         </span>
         <span className="ml-auto text-xs text-muted-foreground">{open ? 'hide' : 'manage'}</span>
@@ -200,20 +212,21 @@ export function InterviewsPanel({ today, onChange }: { today: string; onChange: 
             editing === l.id ? (
               <LoopForm
                 key={l.id}
-                initial={{ company: l.company, date: l.date, rounds: l.rounds, postingId: l.postingId, postingTitle: l.postingTitle, aiFocus: l.aiFocus }}
+                initial={{ company: l.company, date: l.date, rounds: l.rounds, postingId: l.postingId, postingTitle: l.postingTitle, aiFocus: l.aiFocus, fullstackFocus: l.fullstackFocus }}
                 onSave={async (b) => done(await updateLoop(l.id, b))}
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <div key={l.id} className={cn('flex items-start gap-2 rounded-lg border border-border px-3 py-2', l.date < today && 'opacity-60')}>
+              <div key={l.id} className={cn('flex items-start gap-2 rounded-lg border border-border px-3 py-2', !isUpcomingLoop(l, today) && 'opacity-60')}>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">
-                    {l.company} <span className="text-xs font-normal text-muted-foreground">· {l.date} · {l.date < today ? 'past' : countdownPhrase(daysBetween(today, l.date))}</span>
+                    {l.company} <span className="text-xs font-normal text-muted-foreground">· {when(l)}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {l.rounds.map((r) => ROUND_LABEL[r]).join(', ')}
                     {l.postingTitle ? ` · ${l.postingTitle}` : ''}
                     {l.aiFocus ? ' · AI-focused' : ''}
+                    {l.fullstackFocus ? ' · fullstack serverless' : ''}
                   </div>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setEditing(l.id)} aria-label="Edit">
