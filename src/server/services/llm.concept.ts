@@ -17,6 +17,7 @@
 //                        off: cached content, like the algorithm lessons.
 
 import type { ConceptRubric } from '../../shared/concept-rubrics.js';
+import type { ConceptCategory } from '../../shared/concepts.js';
 import { GAP_CARD_GRADES, type GapCardGrade } from '../../shared/gap-cards.js';
 import { clipAtBoundary } from '../../shared/clip.js';
 import { structured } from './llm.client.js';
@@ -44,6 +45,29 @@ You get the question, the concept's rubric (the key points a Staff answer contai
 
 Never invent facts about the candidate's own work. Call emit_concept_grade exactly once.`;
 
+/**
+ * Role prep (the Serverless & AWS and Senior React tracks): the same prompts
+ * with the audience swapped, derived from the constants above/below so the
+ * two can never drift apart. AI and classic reps keep the original strings
+ * byte-for-byte (llm.golden.test.ts).
+ */
+export const ROLE_AUDIENCE =
+  'a Senior Fullstack Engineer interview (React and Node.js on AWS serverless: Lambda, API Gateway, Cognito, SQS/SNS, DynamoDB) at a healthcare logistics company, where the job is mostly hands-on coding plus some leading, mentoring and code review';
+
+function swap(text: string, pairs: readonly (readonly [string, string])[]): string {
+  let out = text;
+  for (const [from, to] of pairs) {
+    if (!out.includes(from)) throw new Error(`llm.concept: role prompt anchor missing: ${from.slice(0, 40)}`);
+    out = out.split(from).join(to);
+  }
+  return out;
+}
+
+/** Serverless and React tracks use the role-prep prompts. */
+export function isRoleTrack(track: ConceptCategory | undefined): boolean {
+  return track === 'serverless' || track === 'react';
+}
+
 // Strict: every property required, no extras; the free-text `why` is LAST, the
 // slot where post-call markup lands (ToolSpec.leakSink).
 export const EMIT_CONCEPT_GRADE_TOOL: ToolSpec = {
@@ -66,7 +90,14 @@ export const EMIT_CONCEPT_GRADE_TOOL: ToolSpec = {
   },
 };
 
+export const CONCEPT_GRADE_SYSTEM_ROLE = swap(CONCEPT_GRADE_SYSTEM, [
+  ['Staff engineer system-design interviews at AI- and agent-focused companies', ROLE_AUDIENCE],
+  ['Staff', 'Senior'],
+]);
+
 export interface ConceptGradeInput {
+  /** The concept's track; serverless and react use the role-prep wording. Absent = AI/classic. */
+  track?: ConceptCategory;
   label: string;
   question: string;
   rubric: Pick<ConceptRubric, 'keyPoints' | 'mistake' | 'example'>;
@@ -90,7 +121,7 @@ export function renderConceptGradeInput(i: ConceptGradeInput): string {
     `Question: ${i.question.trim()}`,
     '',
     'RUBRIC',
-    'Key points a Staff answer contains:',
+    isRoleTrack(i.track) ? 'Key points a strong Senior answer contains:' : 'Key points a Staff answer contains:',
     ...i.rubric.keyPoints.map((k, n) => `${n + 1}. ${k}`),
     `Common mistake: ${i.rubric.mistake}`,
     `Worked example: ${i.rubric.example}`,
@@ -126,7 +157,7 @@ export async function runConceptGrade(input: ConceptGradeInput): Promise<{ resul
     maxTokens: 6000,
     // Adaptive: matching a rambling spoken answer to rubric points is judgement.
     thinking: 'adaptive',
-    system: CONCEPT_GRADE_SYSTEM,
+    system: isRoleTrack(input.track) ? CONCEPT_GRADE_SYSTEM_ROLE : CONCEPT_GRADE_SYSTEM,
     tool: EMIT_CONCEPT_GRADE_TOOL,
     messages: [{ role: 'user', content: renderConceptGradeInput(input) }],
   });
@@ -186,7 +217,18 @@ export const EMIT_CONCEPT_LESSON_TOOL: ToolSpec = {
   },
 };
 
+export const CONCEPT_LESSON_SYSTEM_ROLE = swap(CONCEPT_LESSON_SYSTEM, [
+  [
+    'an "AI systems" study track for a senior engineer preparing for Staff system-design interviews at AI- and agent-focused companies. They have built some LLM systems but have not had to explain these concepts under interview pressure.',
+    `a "Serverless & AWS" or "Senior React" study track for an engineer preparing for ${ROLE_AUDIENCE}. They have shipped production systems on AWS and React but are less practised with some of these services and have not had to explain these concepts under interview pressure.`,
+  ],
+  ['how it shows up in an AI system-design round', 'how it shows up in a senior fullstack loop (system design, coding or code review)'],
+  ['Staff', 'Senior'],
+]);
+
 export interface ConceptLessonInput {
+  /** The concept's track; serverless and react use the role-prep wording. Absent = AI/classic. */
+  track?: ConceptCategory;
   label: string;
   question: string;
   rubric: Pick<ConceptRubric, 'keyPoints' | 'mistake' | 'example'>;
@@ -236,7 +278,7 @@ export async function generateConceptLesson(input: ConceptLessonInput): Promise<
     maxTokens: 5000,
     // Off: cached one-time content, like the algorithm lessons.
     thinking: 'off',
-    system: CONCEPT_LESSON_SYSTEM,
+    system: isRoleTrack(input.track) ? CONCEPT_LESSON_SYSTEM_ROLE : CONCEPT_LESSON_SYSTEM,
     tool: EMIT_CONCEPT_LESSON_TOOL,
     messages: [{ role: 'user', content: renderConceptLessonInput(input) }],
   });

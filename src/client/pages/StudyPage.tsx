@@ -395,13 +395,13 @@ export function StudyPage() {
           >
             <Shapes className="h-3.5 w-3.5" /> Shapes
           </Link>
-          {/* Phase H3: the AI-systems track (one lesson per AI concept). */}
+          {/* Phase H3: the concept tracks (AI systems, Serverless & AWS, Senior React). */}
           <Link
             to="/concepts"
-            title="AI-systems track"
+            title="Concept tracks"
             className="inline-flex h-11 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground phone:hidden"
           >
-            AI systems
+            Concepts
           </Link>
           <button
             type="button"

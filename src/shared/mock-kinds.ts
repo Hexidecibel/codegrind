@@ -73,6 +73,8 @@ export interface MockPrompt {
   familiar: boolean;
   /** System design only (Phase H3): an AI/LLM system. */
   ai?: boolean;
+  /** System design only (role prep): an AWS serverless system. */
+  serverless?: boolean;
 }
 
 /** What the server knows when it picks for the candidate (system design reads it; others ignore it). */
@@ -81,6 +83,10 @@ export interface MockPickOptions {
   aiUnlocked?: boolean;
   /** An upcoming loop is AI-focused. */
   aiFocus?: boolean;
+  /** Enough serverless concepts are known for serverless prompts to enter the random pick. */
+  serverlessUnlocked?: boolean;
+  /** An upcoming loop is a fullstack serverless role. */
+  fullstackFocus?: boolean;
   /** Prompt ids the candidate has built (candidate profile familiarSystems). */
   familiarIds?: readonly string[];
 }

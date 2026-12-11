@@ -20,9 +20,12 @@ import {
   MAX_GRADE_CALLS_PER_DAY,
   MAX_REPS_PER_DAY,
   AI_UNLOCK_KNOWN,
+  SERVERLESS_UNLOCK_KNOWN,
   aiPromptsUnlocked,
   categoryOf,
   knownAiCount,
+  knownServerlessCount,
+  serverlessPromptsUnlocked,
   learningStates,
   pickConcept,
   type ConceptLesson,
@@ -32,9 +35,9 @@ import {
   type ConceptTrack,
   type RepFact,
 } from '../../shared/concepts.js';
-import { conceptLabel, isAiSdConcept, type SdConcept } from '../../shared/sd.js';
+import { conceptLabel, type SdConcept } from '../../shared/sd.js';
 import { isDoubleGrade, type GapCardGrade } from '../../shared/gap-cards.js';
-import { anyAiFocusedLoop, capDueAtIso } from '../../shared/loops.js';
+import { anyAiFocusedLoop, anyFullstackFocusedLoop, capDueAtIso } from '../../shared/loops.js';
 import type { MockPickOptions } from '../../shared/mock-kinds.js';
 import { costOf } from '../../shared/mock.js';
 import { db, listLoops, loopDeadlineMs } from './db.js';
@@ -72,6 +75,20 @@ export function aiFocusNow(now = new Date()): boolean {
   }
 }
 
+/** Any upcoming (or undated) loop is a fullstack serverless role. Never throws. */
+export function fullstackFocusNow(now = new Date()): boolean {
+  try {
+    return anyFullstackFocusedLoop(listLoops(), today(now).date);
+  } catch {
+    return false;
+  }
+}
+
+/** Every concept that has a track (and so a lesson): all but classic. */
+function hasLesson(concept: string): boolean {
+  return REP_CONCEPTS.includes(concept as SdConcept) && categoryOf(concept) !== 'classic';
+}
+
 function states(): Record<string, ReturnType<typeof learningStates>[string]> {
   return learningStates(store.learnedMap(), store.repFacts());
 }
@@ -79,9 +96,16 @@ function states(): Record<string, ReturnType<typeof learningStates>[string]> {
 /** What the system-design mock pick needs (the AI gate + the loop focus). Never throws. */
 export function mockPickOptions(now = new Date()): MockPickOptions {
   try {
-    return { aiUnlocked: aiPromptsUnlocked(states()), aiFocus: aiFocusNow(now), familiarIds: CANDIDATE_PROFILE.familiarSystems };
+    const st = states();
+    return {
+      aiUnlocked: aiPromptsUnlocked(st),
+      aiFocus: aiFocusNow(now),
+      serverlessUnlocked: serverlessPromptsUnlocked(st),
+      fullstackFocus: fullstackFocusNow(now),
+      familiarIds: CANDIDATE_PROFILE.familiarSystems,
+    };
   } catch {
-    return { aiUnlocked: false, aiFocus: false, familiarIds: CANDIDATE_PROFILE.familiarSystems };
+    return { aiUnlocked: false, aiFocus: false, serverlessUnlocked: false, fullstackFocus: false, familiarIds: CANDIDATE_PROFILE.familiarSystems };
   }
 }
 
@@ -129,6 +153,7 @@ function freshPick(date: string, now: Date, exclude: string[]): store.StoredPick
     learned: store.learnedMap(),
     signals,
     aiFocus: aiFocusNow(now),
+    fullstackFocus: fullstackFocusNow(now),
     exclude,
   });
   const pick: store.StoredPick = { concept: p.concept, promptIdx: p.promptIdx, primed: p.state === 'new', why: p.why };
@@ -165,7 +190,7 @@ export function conceptToday(opts: { next?: boolean } = {}, now = new Date()): C
     // Teach-first: frozen at pick time, so acknowledging the primer (which sets
     // learnedAt) does not hide it mid-rep.
     primer: pick.primed ? primerOf(concept) : null,
-    lessonHref: isAiSdConcept(concept) ? `/concepts/${concept}` : null,
+    lessonHref: hasLesson(concept) ? `/concepts/${concept}` : null,
     doneToday: reps.length,
     maxPerDay: MAX_REPS_PER_DAY,
     today: reps.map(toView),
@@ -282,7 +307,9 @@ export async function grade(body: unknown, now = new Date()): Promise<ConceptRep
     gradeInFlight = true;
     callsByDay.set(date, calls + 1);
     try {
+      const gradeTrack = categoryOf(concept);
       const { result: r, meta } = await runConceptGrade({
+        ...(gradeTrack === 'serverless' || gradeTrack === 'react' ? { track: gradeTrack } : {}),
         label: conceptLabel(concept as SdConcept),
         question,
         rubric,
@@ -340,6 +367,10 @@ export function track(now = new Date()): ConceptTrack {
     unlockAt: AI_UNLOCK_KNOWN,
     aiUnlocked: aiPromptsUnlocked(st),
     aiFocus: aiFocusNow(now),
+    knownServerless: knownServerlessCount(st),
+    serverlessUnlockAt: SERVERLESS_UNLOCK_KNOWN,
+    serverlessUnlocked: serverlessPromptsUnlocked(st),
+    fullstackFocus: fullstackFocusNow(now),
   };
 }
 
@@ -349,7 +380,7 @@ const LESSON_FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
 
 /** GET /api/concept/lesson/:concept — cached, or generated once (user-initiated). */
 export async function lesson(concept: string, now = new Date()): Promise<ConceptLesson> {
-  if (!isAiSdConcept(concept)) throw new ConceptError('The AI-systems track has no lesson for that concept.', 404);
+  if (!hasLesson(concept)) throw new ConceptError('No study track has a lesson for that concept.', 404);
   const cached = store.getLesson(concept);
   if (cached) return cached;
   if (lessonInFlight.has(concept)) throw new ConceptError('That lesson is being written — try again in a few seconds.', 429);
@@ -360,9 +391,15 @@ export async function lesson(concept: string, now = new Date()): Promise<Concept
   const rubric = conceptRubric(concept)!;
   lessonInFlight.add(concept);
   try {
-    const { result, meta } = await generateConceptLesson({ label: conceptLabel(concept), question: rubric.prompts[0], rubric });
+    const track = categoryOf(concept);
+    const { result, meta } = await generateConceptLesson({
+      ...(track === 'serverless' || track === 'react' ? { track } : {}),
+      label: conceptLabel(concept as SdConcept),
+      question: rubric.prompts[0],
+      rubric,
+    });
     if (!result.card || !result.staffAnswer) throw new Error('empty concept lesson');
-    const l: ConceptLesson = { concept, label: conceptLabel(concept), ...result, model: meta.servedModel, createdAt: now.toISOString() };
+    const l: ConceptLesson = { concept: concept as SdConcept, label: conceptLabel(concept as SdConcept), ...result, model: meta.servedModel, createdAt: now.toISOString() };
     store.putLesson(l);
     return l;
   } catch (err) {

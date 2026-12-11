@@ -65,16 +65,21 @@ mockRoutes.get('/mock/prompts', (c) => {
     const { prompts } = mockKindInfo(kind);
     // Phase H3: AI prompts carry `ai`; `aiUnlocked` says whether they are in the
     // random pick yet (the start card labels them practice until then).
-    const aiUnlocked = kind === 'system-design' ? mockPickOptions().aiUnlocked === true : false;
+    // Serverless (role prep) prompts likewise carry `serverless` + `serverlessUnlocked`.
+    const pick = kind === 'system-design' ? mockPickOptions() : null;
+    const aiUnlocked = pick?.aiUnlocked === true;
+    const serverlessUnlocked = pick?.serverlessUnlocked === true;
     return c.json({
-      prompts: prompts.map(({ id, title, brief, familiar, ai }) => ({
+      prompts: prompts.map(({ id, title, brief, familiar, ai, serverless }) => ({
         id,
         title,
         brief,
         familiar: familiar || CANDIDATE_PROFILE.familiarSystems.includes(id),
         ...(ai ? { ai: true } : {}),
+        ...(serverless ? { serverless: true } : {}),
       })),
       aiUnlocked,
+      serverlessUnlocked,
     });
   } catch (err) {
     return fail(c, 'mock-prompts', err);

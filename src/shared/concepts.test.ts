@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { AI_SD_CONCEPTS, SD_CONCEPTS, conceptLabel } from './sd.js';
-import { AI_SD_PROMPTS, SD_PROMPTS, pickPrompt } from './sd-prompts.js';
+import { AI_SD_CONCEPTS, REACT_CONCEPTS, SD_CONCEPTS, SERVERLESS_SD_CONCEPTS, conceptLabel } from './sd.js';
+import { AI_SD_PROMPTS, SD_PROMPTS, SERVERLESS_SD_PROMPTS, pickPrompt } from './sd-prompts.js';
 import { CONCEPT_RUBRICS, CLASSIC_REP_CONCEPTS, REP_CONCEPTS, conceptRubric } from './concept-rubrics.js';
 import {
   AI_UNLOCK_KNOWN,
   KNOWN_AFTER_DAYS,
+  SERVERLESS_UNLOCK_KNOWN,
   aiPromptsUnlocked,
+  serverlessPromptsUnlocked,
   categoryOf,
   learningState,
   learningStates,
@@ -205,5 +207,85 @@ describe('pickConcept', () => {
   it('categoryOf', () => {
     expect(categoryOf('eval-design')).toBe('ai');
     expect(categoryOf('idempotency')).toBe('classic');
+  });
+});
+
+describe('role prep: the Serverless & AWS and Senior React tracks', () => {
+  const allKnown = (concepts: readonly string[]) => {
+    const learned: Record<string, string> = {};
+    const reps: RepFact[] = [];
+    for (const c of concepts) {
+      learned[c] = iso(10 * DAY);
+      reps.push(rep(c, 'got', 3));
+    }
+    return { learned, reps };
+  };
+  const base = { now: NOW, day: '2026-10-21', signals: [], aiFocus: false };
+
+  it('every track concept has a rubric and a label, and is not classic', () => {
+    for (const c of [...SERVERLESS_SD_CONCEPTS, ...REACT_CONCEPTS]) {
+      expect(REP_CONCEPTS, c).toContain(c);
+      expect(CLASSIC_REP_CONCEPTS, c).not.toContain(c);
+      expect(conceptLabel(c), c).not.toMatch(/^[a-z]+-[a-z-]+$/);
+    }
+    expect(categoryOf('dynamodb-modeling')).toBe('serverless');
+    expect(categoryOf('multi-tenancy')).toBe('serverless');
+    expect(categoryOf('react-rerenders')).toBe('react');
+  });
+
+  it('with no focus, the serverless track follows once the AI track is known', () => {
+    const { learned, reps } = allKnown(AI_SD_CONCEPTS);
+    // Last rep classic → the active track, now serverless.
+    const p = pickConcept({ ...base, learned, reps: [...reps, rep('idempotency', 'got', 1)] });
+    expect(p.category).toBe('serverless');
+    expect(p.concept).toBe(SERVERLESS_SD_CONCEPTS[0]);
+    expect(p.why).toMatch(/Serverless & AWS track/);
+  });
+
+  it('a fullstack-focused loop leans serverless and React two days in three, AI still untouched', () => {
+    expect(pickCategory({ reps: [rep('idempotency', 'got', 1)], aiFocus: false, fullstackFocus: true }, {})).toBe('serverless');
+    expect(pickCategory({ reps: [rep('lambda-node', 'got', 1)], aiFocus: false, fullstackFocus: true }, {})).toBe('react');
+    expect(
+      pickCategory({ reps: [rep('react-rerenders', 'got', 1), rep('lambda-node', 'got', 2)], aiFocus: false, fullstackFocus: true }, {})
+    ).toBe('classic');
+    const p = pickConcept({ ...base, reps: [], learned: {}, fullstackFocus: true });
+    expect(p.category).toBe('serverless');
+  });
+
+  it(`serverless prompts unlock at ${SERVERLESS_UNLOCK_KNOWN} known serverless concepts`, () => {
+    const some = allKnown(SERVERLESS_SD_CONCEPTS.slice(0, SERVERLESS_UNLOCK_KNOWN - 1));
+    expect(serverlessPromptsUnlocked(learningStates(some.learned, some.reps))).toBe(false);
+    const enough = allKnown(SERVERLESS_SD_CONCEPTS.slice(0, SERVERLESS_UNLOCK_KNOWN));
+    expect(serverlessPromptsUnlocked(learningStates(enough.learned, enough.reps))).toBe(true);
+  });
+});
+
+describe('pickPrompt — serverless prompts are gated like the AI ones', () => {
+  const seq = (n: number) => Array.from({ length: n }, (_, i) => i / n);
+
+  it('three serverless prompts, shaped like the rest', () => {
+    expect(SERVERLESS_SD_PROMPTS.map((p) => p.id)).toEqual(['healthcare-shipment-tracking', 'partner-webhook-intake', 'multi-tenant-cognito-dynamo']);
+    for (const p of SERVERLESS_SD_PROMPTS) {
+      expect(p.brief, p.id).toMatch(/^Design /);
+      expect(p.twists.length, p.id).toBeGreaterThanOrEqual(2);
+      expect(p.ai, p.id).toBeFalsy();
+    }
+  });
+
+  it('locked: never in the random pick, even for a fullstack loop', () => {
+    for (const r of seq(40)) {
+      expect(pickPrompt(['url-shortener'], () => r).serverless).toBeFalsy();
+      expect(pickPrompt([], () => r, { fullstackFocus: true }).serverless).toBeFalsy();
+    }
+  });
+
+  it('unlocked: mixed in when none of the last two mocks was one; every fresh time for a fullstack loop', () => {
+    for (const r of seq(20)) {
+      expect(pickPrompt(['url-shortener', 'parking-city'], () => r, { serverlessUnlocked: true }).serverless).toBe(true);
+      expect(pickPrompt([], () => r, { serverlessUnlocked: true, fullstackFocus: true }).serverless).toBe(true);
+      expect(
+        pickPrompt(['healthcare-shipment-tracking'], () => r, { serverlessUnlocked: true, fullstackFocus: true }).serverless
+      ).toBe(true);
+    }
   });
 });

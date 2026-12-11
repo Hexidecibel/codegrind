@@ -506,6 +506,25 @@ const CAPTURED: Record<string, unknown> = {
       rubric: RUBRIC,
     })
   ),
+  // Role prep (Serverless & AWS / Senior React tracks): same tools, the role-audience system.
+  'runConceptGrade +role': await capture(() =>
+    conceptLlm.runConceptGrade({
+      track: 'serverless',
+      label: 'SQS delivery semantics',
+      question: 'A Lambda consumes an SQS queue. Walk me through what happens when processing fails halfway.',
+      rubric: RUBRIC,
+      primed: false,
+      answer: 'the message goes back on the queue after the visibility timeout and eventually the dead letter queue',
+    })
+  ),
+  'generateConceptLesson +role': await capture(() =>
+    conceptLlm.generateConceptLesson({
+      track: 'react',
+      label: 'React re-render causes',
+      question: 'A list of 500 rows re-renders on every keystroke in a search box. Why, and what do you do about it?',
+      rubric: RUBRIC,
+    })
+  ),
   runForgeTurn: await capture(() =>
     forgeLlm.runForgeTurn({
       competency: 'influence-without-authority',
@@ -547,8 +566,22 @@ describe('the request body of every LLM call site', () => {
     // third WITH follow-up variants (only the user message grows). The Listen
     // extraction (llm.listen-extract.ts) is the twenty-second site, captured
     // with no cards and with one.
-    expect(Object.keys(CAPTURED)).toHaveLength(27);
+    // Role prep adds two captures of the concept sites (grade, lesson) with
+    // the role-audience system: 29.
+    expect(Object.keys(CAPTURED)).toHaveLength(29);
     expect(Object.keys(GOLDEN)).toEqual(Object.keys(CAPTURED));
+  });
+
+  it('role-prep concept calls change only the audience: same tools, a different system', () => {
+    for (const site of ['runConceptGrade', 'generateConceptLesson']) {
+      const ai = CAPTURED[site] as { system: unknown; tools: unknown };
+      const role = CAPTURED[`${site} +role`] as typeof ai;
+      expect(JSON.stringify(role.tools)).toBe(JSON.stringify(ai.tools));
+      const sys = JSON.stringify(role.system);
+      expect(sys).not.toBe(JSON.stringify(ai.system));
+      expect(sys).toMatch(/Senior Fullstack Engineer interview/);
+      expect(sys).not.toMatch(/Staff/);
+    }
   });
 
   it('Listen variants only APPEND to the hint message: system and tools are the bare capture\'s', () => {
@@ -571,8 +604,8 @@ describe('the request body of every LLM call site', () => {
   });
 
   it('every call reached the usage recorder exactly once, named by its tool', () => {
-    // 27 captures + nothing else: the ledger sees each call once.
-    expect(usageEvents).toHaveLength(27);
+    // 29 captures + nothing else: the ledger sees each call once.
+    expect(usageEvents).toHaveLength(29);
     expect(usageEvents.filter((e) => e.source === 'emit_listen_hint')).toEqual([
       { source: 'emit_listen_hint', role: 'small' },
       { source: 'emit_listen_hint', role: 'small' },
@@ -583,7 +616,10 @@ describe('the request body of every LLM call site', () => {
       { source: 'emit_listen_extract', role: 'small' },
     ]);
     expect(usageEvents.filter((e) => e.source === 'emit_forge_turn')).toEqual([{ source: 'emit_forge_turn', role: 'workhorse' }]);
-    expect(usageEvents.filter((e) => e.source === 'emit_concept_grade')).toEqual([{ source: 'emit_concept_grade', role: 'workhorse' }]);
+    expect(usageEvents.filter((e) => e.source === 'emit_concept_grade')).toEqual([
+      { source: 'emit_concept_grade', role: 'workhorse' },
+      { source: 'emit_concept_grade', role: 'workhorse' },
+    ]);
     expect(usageEvents.filter((e) => e.source === 'emit_envelope_note')).toEqual([{ source: 'emit_envelope_note', role: 'small' }]);
     expect(usageEvents.filter((e) => e.source === 'emit_card_grade')).toEqual([{ source: 'emit_card_grade', role: 'small' }]);
     expect(usageEvents.filter((e) => e.source === 'emit_step_review')).toEqual([{ source: 'emit_step_review', role: 'small' }]);

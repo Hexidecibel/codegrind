@@ -100,6 +100,12 @@ export function buildSdContext(
           'This is an AI/LLM system, the round an AI-focused company runs. Probe what such an interviewer probes: how quality is measured (evals), cost per request, the latency budget, untrusted text reaching the model, and what happens when a model or vendor is slow or down. Hold the bar; do not teach unless asked.',
         ]
       : []),
+    // Role prep: only serverless prompts carry this line.
+    ...(prompt.serverless
+      ? [
+          'This is an AWS serverless system (React + Node on Lambda, API Gateway, Cognito, SQS/SNS, DynamoDB) in a healthcare setting. Probe what such an interviewer probes: delivery semantics and idempotency (duplicates, retries, ordering, DLQs), DynamoDB keys designed from access patterns, tenant and role taken from token claims, patient data kept out of logs and access audited, and cost at the stated scale. Hold the bar; do not teach unless asked.',
+        ]
+      : []),
     '',
     'Begin: give your opening (mode interview, stage requirements).',
   ].join('\n');

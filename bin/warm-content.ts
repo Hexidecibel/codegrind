@@ -17,7 +17,7 @@
 //   bin/warm-content --only problems --per-slot 3
 import { TOPICS, type Topic, type Difficulty } from '../src/shared/types.js';
 import { LANGUAGES, type Language } from '../src/shared/languages.js';
-import { AI_SD_CONCEPTS } from '../src/shared/sd.js';
+import { TRACK_CONCEPTS, TRACK_ORDER } from '../src/shared/concepts.js';
 import { REFRESH_TOPICS } from '../src/shared/pattern-shapes.js';
 import {
   db,
@@ -116,7 +116,7 @@ function parseArgs(argv: string[]): Args {
           '',
           '  lessons       primers, track outlines and every track lesson (corpus)',
           '  translations  per-language snippet overlays (code_translations), one call per topic',
-          '  concepts      the AI-systems track lessons (/concepts)',
+          '  concepts      the concept-track lessons: AI systems, Serverless & AWS, Senior React (/concepts)',
           '  personal      mistake + walkthrough lessons currently queued in Study',
           '  problems      top every topic x difficulty up to --per-slot unused problems',
           '',
@@ -275,7 +275,7 @@ function planTranslations(args: Args): Job[] {
 }
 
 function planConcepts(): Job[] {
-  return AI_SD_CONCEPTS.filter((c) => !conceptStore.getLesson(c)).map((c) => ({
+  return TRACK_ORDER.flatMap((t) => TRACK_CONCEPTS[t]).filter((c) => !conceptStore.getLesson(c)).map((c) => ({
     section: 'concepts' as const,
     label: `concept lesson ${c}`,
     est: EST.concept,

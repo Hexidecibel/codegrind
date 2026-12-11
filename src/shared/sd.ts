@@ -111,6 +111,25 @@ export const SD_CONCEPTS = [
   'inference-serving',
   'embeddings-search',
   'agent-tool-use',
+  // Role prep: AWS serverless (Lambda, SQS/SNS, DynamoDB, Cognito, API Gateway)
+  // and healthcare basics. 'multi-tenancy' (above) is in this track too.
+  'node-event-loop',
+  'lambda-node',
+  'sqs-delivery',
+  'sqs-partial-batch',
+  'idempotent-consumers',
+  'dynamodb-modeling',
+  'dynamodb-ops',
+  'cognito-auth',
+  'api-gateway',
+  'fan-out-events',
+  'hipaa-basics',
+  // Role prep: senior React and the review/mentoring part of a senior role.
+  'react-rerenders',
+  'react-memoization',
+  'server-client-state',
+  'error-boundaries',
+  'code-review-mentoring',
 ] as const;
 
 /** The AI / LLM concepts (Phase H3) — the "AI systems" track and its gate. */
@@ -129,6 +148,46 @@ export type AiSdConcept = (typeof AI_SD_CONCEPTS)[number];
 
 export function isAiSdConcept(x: unknown): x is AiSdConcept {
   return typeof x === 'string' && (AI_SD_CONCEPTS as readonly string[]).includes(x);
+}
+
+/**
+ * The "Serverless & AWS" track (role prep: a senior fullstack role on React +
+ * Node on AWS serverless), in learning order. Gated like the AI track: the
+ * serverless system-design prompts enter the random mock pick once
+ * SERVERLESS_UNLOCK_KNOWN of these are known (shared/concepts).
+ */
+export const SERVERLESS_SD_CONCEPTS = [
+  'node-event-loop',
+  'lambda-node',
+  'sqs-delivery',
+  'sqs-partial-batch',
+  'idempotent-consumers',
+  'dynamodb-modeling',
+  'dynamodb-ops',
+  'cognito-auth',
+  'api-gateway',
+  'fan-out-events',
+  'multi-tenancy',
+  'hipaa-basics',
+] as const satisfies readonly SdConcept[];
+export type ServerlessSdConcept = (typeof SERVERLESS_SD_CONCEPTS)[number];
+
+export function isServerlessSdConcept(x: unknown): x is ServerlessSdConcept {
+  return typeof x === 'string' && (SERVERLESS_SD_CONCEPTS as readonly string[]).includes(x);
+}
+
+/** The short "Senior React" track (no prompt gate), in learning order. */
+export const REACT_CONCEPTS = [
+  'react-rerenders',
+  'react-memoization',
+  'server-client-state',
+  'error-boundaries',
+  'code-review-mentoring',
+] as const satisfies readonly SdConcept[];
+export type ReactConcept = (typeof REACT_CONCEPTS)[number];
+
+export function isReactConcept(x: unknown): x is ReactConcept {
+  return typeof x === 'string' && (REACT_CONCEPTS as readonly string[]).includes(x);
 }
 export type SdConcept = (typeof SD_CONCEPTS)[number];
 
@@ -159,6 +218,23 @@ const CONCEPT_LABELS: Partial<Record<SdConcept, string>> = {
   'inference-serving': 'inference serving (batching, KV cache)',
   'embeddings-search': 'embeddings / semantic search',
   'agent-tool-use': 'agents and tool use',
+  'multi-tenancy': 'multi-tenant isolation',
+  'node-event-loop': 'Node event loop and async errors',
+  'lambda-node': 'Node on Lambda (cold starts, reuse, bundling)',
+  'sqs-delivery': 'SQS delivery (FIFO, visibility timeout, DLQ)',
+  'sqs-partial-batch': 'Lambda + SQS partial batch failures',
+  'idempotent-consumers': 'idempotent consumers (keys, conditional writes)',
+  'dynamodb-modeling': 'DynamoDB modeling (keys, GSIs, single table)',
+  'dynamodb-ops': 'DynamoDB conditional writes, TTL, streams',
+  'cognito-auth': 'Cognito and API Gateway authorizers',
+  'api-gateway': 'API Gateway (HTTP vs REST, throttling)',
+  'fan-out-events': 'SNS fan-out / EventBridge',
+  'hipaa-basics': 'HIPAA basics (PHI, BAA, audit)',
+  'react-rerenders': 'React re-renders',
+  'react-memoization': 'React memoization trade-offs',
+  'server-client-state': 'server vs client state',
+  'error-boundaries': 'React error boundaries',
+  'code-review-mentoring': "reviewing a junior's PR",
 };
 
 /**

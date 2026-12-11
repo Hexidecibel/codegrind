@@ -19,30 +19,66 @@
 //              it the same afternoon you read it does not count. A later cold
 //              miss drops it back to learning.
 //
-// THE AI GATE. AI system-design prompts enter the random mock pick only once
-// AI_UNLOCK_KNOWN AI concepts are known (aiPromptsUnlocked). Until then they can
-// still be picked by hand, labelled as practice.
+// THE GATES. AI system-design prompts enter the random mock pick only once
+// AI_UNLOCK_KNOWN AI concepts are known (aiPromptsUnlocked); the serverless
+// prompts likewise at SERVERLESS_UNLOCK_KNOWN known serverless concepts
+// (serverlessPromptsUnlocked). Until then they can still be picked by hand,
+// labelled as practice. The React track has no prompt gate.
 //
-// THE DAILY PICK (pickConcept). While any AI concept is still being learned,
-// the rep ALTERNATES AI / classic by the previous rep — so classic system design
-// (where the last mock graded below Staff) keeps getting reps. An AI-focused
-// interview loop tilts it to AI two days in three. Within the category: due
-// concepts first (spacing), weighted toward the weakest — mock grade/turn
-// observations plus past rep grades — and new AI concepts in track order.
+// TRACKS. Besides the classic concepts there are three tracks, learned in
+// order when nothing says otherwise: AI systems, then Serverless & AWS, then
+// Senior React (TRACK_ORDER).
+//
+// THE DAILY PICK (pickConcept). While a track is still being learned, the rep
+// ALTERNATES that track / classic by the previous rep — so classic system
+// design (where the last mock graded below Staff) keeps getting reps. A
+// focused interview loop tilts it to the focused tracks two days in three: an
+// AI-focused loop to AI, a fullstack-focused loop to Serverless and React
+// (alternating between them). Within the category: due concepts first
+// (spacing), weighted toward the weakest — mock grade/turn observations plus
+// past rep grades — and new track concepts in track order. When nothing in the
+// chosen category is due, the pick falls back to the whole pool.
 //
 // Pure: no clock it is not handed, no database.
 
-import { AI_SD_CONCEPTS, conceptLabel, isAiSdConcept, type SdConcept } from './sd.js';
+import {
+  AI_SD_CONCEPTS,
+  REACT_CONCEPTS,
+  SERVERLESS_SD_CONCEPTS,
+  conceptLabel,
+  isAiSdConcept,
+  isReactConcept,
+  isServerlessSdConcept,
+  type SdConcept,
+} from './sd.js';
 import { CLASSIC_REP_CONCEPTS, REP_CONCEPTS, conceptRubric } from './concept-rubrics.js';
 import type { GapCardGrade } from './gap-cards.js';
 
 export type ConceptLearningState = 'new' | 'learning' | 'known';
-export type ConceptCategory = 'ai' | 'classic';
+export type ConceptCategory = 'ai' | 'serverless' | 'react' | 'classic';
+/** A learned-in-order track (every category but classic). */
+export type ConceptTrackId = Exclude<ConceptCategory, 'classic'>;
+
+/** The tracks, in the order they are learned when no loop says otherwise, and their concepts in track order. */
+export const TRACK_ORDER: readonly ConceptTrackId[] = ['ai', 'serverless', 'react'];
+export const TRACK_CONCEPTS: Readonly<Record<ConceptTrackId, readonly SdConcept[]>> = {
+  ai: AI_SD_CONCEPTS,
+  serverless: SERVERLESS_SD_CONCEPTS,
+  react: REACT_CONCEPTS,
+};
+export const TRACK_LABEL: Readonly<Record<ConceptCategory, string>> = {
+  ai: 'AI systems',
+  serverless: 'Serverless & AWS',
+  react: 'Senior React',
+  classic: 'Classic system design',
+};
 
 /** A cold rep must come at least this long after learning to make a concept known. */
 export const KNOWN_AFTER_DAYS = 2;
 /** AI concepts that must be known before AI prompts enter the random mock pick. */
 export const AI_UNLOCK_KNOWN = 5;
+/** Serverless concepts that must be known before the serverless prompts enter the random mock pick. */
+export const SERVERLESS_UNLOCK_KNOWN = 4;
 /** Graded reps per local day (the step needs one; "another one" allows a couple more). */
 export const MAX_REPS_PER_DAY = 3;
 /** Grading calls per local day, failures included — the retry bound. */
@@ -60,7 +96,10 @@ export interface RepFact {
 }
 
 export function categoryOf(concept: string): ConceptCategory {
-  return isAiSdConcept(concept) ? 'ai' : 'classic';
+  if (isAiSdConcept(concept)) return 'ai';
+  if (isServerlessSdConcept(concept)) return 'serverless';
+  if (isReactConcept(concept)) return 'react';
+  return 'classic';
 }
 
 /** A concept's learning state. `reps` in any order. Pure. */
@@ -88,6 +127,15 @@ export function knownAiCount(states: Readonly<Record<string, ConceptLearningStat
 /** AI SD prompts may enter the random mock pick. */
 export function aiPromptsUnlocked(states: Readonly<Record<string, ConceptLearningState>>): boolean {
   return knownAiCount(states) >= AI_UNLOCK_KNOWN;
+}
+
+export function knownServerlessCount(states: Readonly<Record<string, ConceptLearningState>>): number {
+  return SERVERLESS_SD_CONCEPTS.filter((c) => states[c] === 'known').length;
+}
+
+/** Serverless SD prompts may enter the random mock pick. */
+export function serverlessPromptsUnlocked(states: Readonly<Record<string, ConceptLearningState>>): boolean {
+  return knownServerlessCount(states) >= SERVERLESS_UNLOCK_KNOWN;
 }
 
 /** Days until a concept is due again after its last rep. */
@@ -127,6 +175,8 @@ export interface ConceptPickInput {
   signals: readonly { concept: string; signal: 'nailed' | 'weak' | 'missing' }[];
   /** An upcoming interview loop is AI-focused. */
   aiFocus: boolean;
+  /** An upcoming interview loop is a fullstack (React + Node on AWS serverless) role. */
+  fullstackFocus?: boolean;
   /** Concepts already repped today (a second rep picks another). */
   exclude?: readonly string[];
 }
@@ -149,14 +199,31 @@ function hash01(s: string): number {
 }
 
 /** Which category today's rep comes from, or null for "either". Pure. */
-export function pickCategory(input: Pick<ConceptPickInput, 'reps' | 'aiFocus'>, states: Readonly<Record<string, ConceptLearningState>>): ConceptCategory | null {
+export function pickCategory(
+  input: Pick<ConceptPickInput, 'reps' | 'aiFocus' | 'fullstackFocus'>,
+  states: Readonly<Record<string, ConceptLearningState>>
+): ConceptCategory | null {
   const recent = [...input.reps].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => categoryOf(r.concept));
-  const aiLearning = AI_SD_CONCEPTS.some((c) => states[c] !== 'known');
-  if (input.aiFocus) {
-    // Two days in three: AI, unless the last two were both AI.
-    return recent[0] === 'ai' && recent[1] === 'ai' ? 'classic' : 'ai';
+  const learning = (t: ConceptTrackId) => TRACK_CONCEPTS[t].some((c) => states[c] !== 'known');
+  const focus: ConceptTrackId[] = [
+    ...(input.fullstackFocus ? (['serverless', 'react'] as const) : []),
+    ...(input.aiFocus ? (['ai'] as const) : []),
+  ];
+  if (focus.length) {
+    // Two days in three on the focused tracks, unless the last two were both focused.
+    const inFocus = (c: ConceptCategory | undefined) => !!c && (focus as string[]).includes(c);
+    if (inFocus(recent[0]) && inFocus(recent[1])) return 'classic';
+    // Among the focused tracks, the one used least recently (still-learning ones first).
+    const pool = focus.filter(learning).length ? focus.filter(learning) : focus;
+    const lastUse = (t: ConceptTrackId) => {
+      const i = recent.indexOf(t);
+      return i === -1 ? Infinity : i;
+    };
+    return [...pool].sort((a, b) => lastUse(b) - lastUse(a))[0];
   }
-  if (aiLearning) return recent[0] === 'ai' ? 'classic' : 'ai';
+  // No focus: one track at a time, in order, alternating with classic.
+  const active = TRACK_ORDER.find(learning);
+  if (active) return recent[0] !== undefined && recent[0] !== 'classic' ? 'classic' : active;
   return null;
 }
 
@@ -170,6 +237,11 @@ export function pickConcept(input: ConceptPickInput): ConceptPick {
   let candidates = pool(category);
   if (!candidates.length) candidates = pool(null);
   if (!candidates.length) candidates = [...REP_CONCEPTS];
+  // Nothing in the chosen category is due (a small track, all repped lately): take from everything.
+  if (category !== null && !candidates.some((c) => conceptDueMs(c, input.learned[c] ?? null, input.reps, states[c], input.now) <= input.now)) {
+    const all = pool(null);
+    if (all.length) candidates = all;
+  }
 
   // Weakness from mock evidence, newest weighing most.
   const weakness = new Map<string, number>();
@@ -197,11 +269,13 @@ export function pickConcept(input: ConceptPickInput): ConceptPick {
       if (last.grade !== 'got' && isDue) reasons.push(`last rep ${last.grade}`);
     }
     if (state === 'new') {
-      if (categoryOf(c) === 'ai') {
-        // New AI concepts in track order, after any learning one that is due for its cold rep.
-        const idx = (AI_SD_CONCEPTS as readonly string[]).indexOf(c);
-        score += 0.5 + (AI_SD_CONCEPTS.length - idx) * 0.05;
-        reasons.push('next in the AI-systems track');
+      const cat = categoryOf(c);
+      if (cat !== 'classic') {
+        // New track concepts in track order, after any learning one that is due for its cold rep.
+        const track = TRACK_CONCEPTS[cat] as readonly string[];
+        const idx = track.indexOf(c);
+        score += 0.5 + (track.length - idx) * 0.05;
+        reasons.push(`next in the ${TRACK_LABEL[cat]} track`);
       } else {
         score += 1;
         reasons.push('not practised yet');
@@ -250,7 +324,7 @@ export interface ConceptToday {
   promptIdx: number;
   /** Set when the rep is teach-first (state new): read this, then answer. */
   primer: ConceptPrimer | null;
-  /** The AI-systems track lesson for this concept, when it has one. */
+  /** The track lesson for this concept (AI, serverless or React), when it has one. */
   lessonHref: string | null;
   /** Graded reps today, and the cap. */
   doneToday: number;
@@ -301,6 +375,12 @@ export interface ConceptTrack {
   aiUnlocked: boolean;
   /** An upcoming loop is AI-focused. */
   aiFocus: boolean;
+  /** The serverless gate, like the AI one. */
+  knownServerless: number;
+  serverlessUnlockAt: number;
+  serverlessUnlocked: boolean;
+  /** An upcoming loop is a fullstack (React + Node on AWS serverless) role. */
+  fullstackFocus: boolean;
 }
 
 /** One AI-systems lesson (generated once per concept, cached). */

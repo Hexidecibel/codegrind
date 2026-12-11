@@ -29,6 +29,13 @@ export interface SdPrompt {
    * is marked AI-focused (pickPrompt).
    */
   ai?: boolean;
+  /**
+   * An AWS serverless system (role prep: a senior fullstack role on React +
+   * Node on Lambda, SQS/SNS, DynamoDB, Cognito, in healthcare). Gated like the
+   * AI prompts, by known serverless concepts, and favoured when an upcoming
+   * loop is marked fullstack-focused (pickPrompt).
+   */
+  serverless?: boolean;
 }
 
 export const SD_PROMPTS: readonly SdPrompt[] = [
@@ -279,6 +286,49 @@ export const SD_PROMPTS: readonly SdPrompt[] = [
       'A team asks “which of yesterday’s answers were wrong?” across a million calls.',
     ],
   },
+
+  // ---------------------------------------------------------------------------
+  // Serverless & AWS — role prep (senior fullstack, healthcare logistics).
+  // ---------------------------------------------------------------------------
+  {
+    id: 'healthcare-shipment-tracking',
+    title: 'Healthcare shipment tracking on AWS serverless',
+    brief:
+      'Design shipment tracking for a healthcare logistics company: carriers post status updates, customers see the live status of their shipments, and people are alerted when a shipment is delayed. Assume an AWS serverless stack.',
+    familiar: false,
+    serverless: true,
+    twists: [
+      'Some shipments are temperature-controlled medication addressed to named patients.',
+      'A carrier re-sends the last 24 hours of status updates after an outage, out of order.',
+      'A hospital wants an SMS and an email within one minute when a cold-chain shipment runs late.',
+    ],
+  },
+  {
+    id: 'partner-webhook-intake',
+    title: 'Idempotent order intake from partner webhooks',
+    brief:
+      'Design the intake for orders that partners send us by webhook. Partners retry on any error, sometimes send the same order twice, and their updates can arrive out of order.',
+    familiar: false,
+    serverless: true,
+    twists: [
+      'One partner sends 20,000 orders in a minute at month end.',
+      'An update arrives for an order we have not seen created yet.',
+      'A downstream system fails after half of an order has been written.',
+    ],
+  },
+  {
+    id: 'multi-tenant-cognito-dynamo',
+    title: 'A multi-tenant SaaS on Cognito and DynamoDB with an audit trail',
+    brief:
+      'Design the backend of a multi-tenant SaaS for healthcare logistics customers on Cognito and DynamoDB: each customer’s users see only their own data, each customer has its own configuration, and every access to patient data is audited.',
+    familiar: false,
+    serverless: true,
+    twists: [
+      'A large hospital network requires its data to be stored separately from everyone else’s.',
+      'One tenant’s bulk import makes every other tenant slow.',
+      'An auditor asks who viewed one patient’s delivery records in the last 90 days.',
+    ],
+  },
 ];
 
 const BY_ID = new Map(SD_PROMPTS.map((p) => [p.id, p]));
@@ -297,6 +347,10 @@ export interface PickPromptOptions {
   aiUnlocked?: boolean;
   /** An upcoming interview loop is at an AI-focused company: favour the AI prompts (once unlocked). */
   aiFocus?: boolean;
+  /** The serverless prompts are unlocked (shared/concepts.SERVERLESS_UNLOCK_KNOWN known serverless concepts). */
+  serverlessUnlocked?: boolean;
+  /** An upcoming loop is a fullstack serverless role: favour the serverless prompts (once unlocked). */
+  fullstackFocus?: boolean;
   /** Prompt ids the candidate has built (candidate profile familiarSystems): the first-mock pool. */
   familiarIds?: readonly string[];
 }
@@ -313,6 +367,8 @@ export const AI_MIX_RECENT = 2;
  *   - locked (not enough AI concepts known): never picked here.
  *   - unlocked: an AI prompt whenever aiFocus is set, or when none of the last
  *     AI_MIX_RECENT mocks was one; otherwise the whole fresh pool.
+ * The serverless prompts follow the same rules with serverlessUnlocked and
+ * fullstackFocus; a fullstack focus is checked before an AI one.
  */
 export function pickPrompt(
   recentIds: readonly string[],
@@ -320,20 +376,29 @@ export function pickPrompt(
   opts: PickPromptOptions = {}
 ): SdPrompt {
   const at = (xs: readonly SdPrompt[]) => xs[Math.floor(rand() * xs.length) % xs.length];
-  const eligible = SD_PROMPTS.filter((p) => !p.ai || opts.aiUnlocked);
+  const eligible = SD_PROMPTS.filter((p) => (!p.ai || opts.aiUnlocked) && (!p.serverless || opts.serverlessUnlocked));
   if (recentIds.length === 0) {
+    if (opts.fullstackFocus && opts.serverlessUnlocked) return at(eligible.filter((p) => p.serverless));
     if (opts.aiFocus && opts.aiUnlocked) return at(eligible.filter((p) => p.ai));
     const familiar = eligible.filter((p) => p.familiar || opts.familiarIds?.includes(p.id));
-    return at(familiar.length ? familiar : eligible.filter((p) => !p.ai));
+    return at(familiar.length ? familiar : eligible.filter((p) => !p.ai && !p.serverless));
   }
   const recent = recentIds.slice(0, 5);
   const fresh = eligible.filter((p) => !recent.includes(p.id));
   const from = fresh.length ? fresh : eligible;
   const freshAi = from.filter((p) => p.ai);
-  const recentAi = recentIds.slice(0, AI_MIX_RECENT).some((id) => BY_ID.get(id)?.ai);
+  const freshServerless = from.filter((p) => p.serverless);
+  const lastFew = recentIds.slice(0, AI_MIX_RECENT).map((id) => BY_ID.get(id));
+  const recentAi = lastFew.some((p) => p?.ai);
+  const recentServerless = lastFew.some((p) => p?.serverless);
+  if (freshServerless.length && opts.fullstackFocus) return at(freshServerless);
   if (freshAi.length && (opts.aiFocus || !recentAi)) return at(freshAi);
+  if (freshServerless.length && !recentServerless) return at(freshServerless);
   return at(from);
 }
 
 /** The AI/LLM prompts (Phase H3). */
 export const AI_SD_PROMPTS: readonly SdPrompt[] = SD_PROMPTS.filter((p) => p.ai);
+
+/** The AWS serverless prompts (role prep). */
+export const SERVERLESS_SD_PROMPTS: readonly SdPrompt[] = SD_PROMPTS.filter((p) => p.serverless);

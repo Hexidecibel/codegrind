@@ -1,19 +1,29 @@
 // =============================================================================
-// ConceptPage — the daily concept rep and the AI-systems track (Phase H3)
+// ConceptPage — the daily concept rep and the concept tracks (Phase H3)
 // =============================================================================
 //   /concept               today's rep: (teach-first primer when the concept is
 //                          new) → the interviewer's question → explain it by
 //                          dictation (~2 min) → ONE graded call → hit / missed,
 //                          the model answer, a follow-up. Misses become drill cards.
-//   /concepts              the track: every concept's learning state and the
-//                          AI-prompt gate ("5 AI concepts known unlocks AI mocks").
-//   /concepts/:concept     one AI-systems lesson (generated once, then free).
+//   /concepts              the tracks (AI systems, Serverless & AWS, Senior React):
+//                          every concept's learning state and the prompt gates
+//                          ("5 AI concepts known unlocks AI mocks", 4 for serverless).
+//   /concepts/:concept     one track lesson (generated once, then free).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, Check, Lightbulb, Loader2, Mic, X } from 'lucide-react';
-import type { ConceptLesson, ConceptRepView, ConceptToday, ConceptTrack, ConceptLearningState } from '@/shared/concepts';
+import {
+  TRACK_LABEL,
+  TRACK_ORDER,
+  type ConceptLesson,
+  type ConceptRepView,
+  type ConceptToday,
+  type ConceptTrack,
+  type ConceptTrackId,
+  type ConceptLearningState,
+} from '@/shared/concepts';
 import { getConceptLesson, getConceptToday, getConceptTrack, gradeConcept, learnConcept } from '@/client/lib/api';
 import { todayStepFrom } from '@/client/lib/today-flow';
 import { TodayNextBar } from '@/client/components/TodayNextBar';
@@ -174,7 +184,7 @@ export function ConceptPage() {
             <Lightbulb className="h-6 w-6 text-primary" /> Concept rep
           </h1>
           <Link to="/concepts" className="text-sm text-muted-foreground underline underline-offset-4">
-            AI-systems track
+            Concept tracks
           </Link>
           {storyBank && (
             <Link to="/stories" className="text-sm text-muted-foreground underline underline-offset-4">
@@ -192,7 +202,7 @@ export function ConceptPage() {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-semibold">{day.label}</span>
               <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">
-                {day.category === 'ai' ? 'AI systems' : 'system design'}
+                {day.category === 'classic' ? 'system design' : TRACK_LABEL[day.category]}
               </span>
               <StateChip state={day.state} />
               <span className="text-xs text-muted-foreground">· {day.why}</span>
@@ -299,39 +309,71 @@ export function ConceptTrackPage() {
   useEffect(() => {
     getConceptTrack().then(setTrack).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
-  const ai = track?.items.filter((i) => i.category === 'ai') ?? [];
   const classic = track?.items.filter((i) => i.category === 'classic') ?? [];
+  // The role tracks lead when an upcoming loop is a fullstack serverless role.
+  const order: readonly ConceptTrackId[] = track?.fullstackFocus ? ['serverless', 'react', 'ai'] : TRACK_ORDER;
+  const gate = (id: ConceptTrackId) => {
+    if (!track) return null;
+    if (id === 'ai')
+      return (
+        <>
+          AI system-design prompts join the random mock pick at {track.unlockAt} known —{' '}
+          <span className={track.aiUnlocked ? 'text-emerald-400' : 'text-foreground'}>
+            {track.knownAi} of {track.unlockAt}
+            {track.aiUnlocked ? ', unlocked' : ''}
+          </span>
+          .{track.aiFocus ? ' An AI-focused interview is coming up: concept reps lean AI.' : ''}
+        </>
+      );
+    if (id === 'serverless')
+      return (
+        <>
+          Serverless system-design prompts join the random mock pick at {track.serverlessUnlockAt} known —{' '}
+          <span className={track.serverlessUnlocked ? 'text-emerald-400' : 'text-foreground'}>
+            {track.knownServerless} of {track.serverlessUnlockAt}
+            {track.serverlessUnlocked ? ', unlocked' : ''}
+          </span>
+          .{track.fullstackFocus ? ' A fullstack serverless interview is coming up: concept reps lean here and to Senior React.' : ''}
+        </>
+      );
+    return <>React depth for senior fullstack rounds, plus reviewing a junior&apos;s PR.</>;
+  };
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-4 p-4 pb-16 sm:p-6">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <BookOpen className="h-6 w-6 text-primary" /> AI-systems track
+          <BookOpen className="h-6 w-6 text-primary" /> Concept tracks
         </h1>
         {error && <p className="text-sm text-destructive-foreground">{error}</p>}
         {track && (
           <>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Learn each concept, then prove it on a cold concept rep at least two days later. A concept is{' '}
-              <span className="text-emerald-400">known</span> once that cold rep is graded “got”. AI system-design prompts join
-              the random mock pick at {track.unlockAt} known —{' '}
-              <span className={track.aiUnlocked ? 'text-emerald-400' : 'text-foreground'}>
-                {track.knownAi} of {track.unlockAt}
-                {track.aiUnlocked ? ', unlocked' : ''}
-              </span>
-              .{track.aiFocus ? ' An AI-focused interview is coming up: concept reps lean AI.' : ''}
+              <span className="text-emerald-400">known</span> once that cold rep is graded “got”. Each concept has a
+              lesson; the daily rep works through one track at a time.
             </p>
-            <ol className="space-y-2">
-              {ai.map((i, n) => (
-                <li key={i.concept} className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
-                  <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">{n + 1}</span>
-                  <Link to={`/concepts/${i.concept}`} className="tap-link min-w-0 flex-1 font-medium hover:underline">
-                    {i.label}
-                  </Link>
-                  {i.lastGrade && <span className="text-xs text-muted-foreground">last: {i.lastGrade}</span>}
-                  <StateChip state={i.state} />
-                </li>
-              ))}
-            </ol>
+            {order.map((id) => {
+              const items = track.items.filter((i) => i.category === id);
+              if (!items.length) return null;
+              return (
+                <section key={id} className="space-y-2">
+                  <h2 className="pt-2 text-base font-semibold">{TRACK_LABEL[id]}</h2>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{gate(id)}</p>
+                  <ol className="space-y-2">
+                    {items.map((i, n) => (
+                      <li key={i.concept} className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
+                        <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">{n + 1}</span>
+                        <Link to={`/concepts/${i.concept}`} className="tap-link min-w-0 flex-1 font-medium hover:underline">
+                          {i.label}
+                        </Link>
+                        {i.lastGrade && <span className="text-xs text-muted-foreground">last: {i.lastGrade}</span>}
+                        <StateChip state={i.state} />
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              );
+            })}
             <h2 className="pt-2 text-sm font-semibold text-muted-foreground">Classic system design (concept reps)</h2>
             <ul className="flex flex-wrap gap-1.5">
               {classic.map((i) => (
@@ -375,7 +417,7 @@ export function ConceptLessonPage() {
     <div className="h-full overflow-y-auto">
       <article className="mx-auto max-w-2xl space-y-5 p-4 pb-16 sm:p-6">
         <Link to="/concepts" className="text-sm text-muted-foreground underline underline-offset-4">
-          ← AI-systems track
+          ← Concept tracks
         </Link>
         {error && <p className="text-sm text-destructive-foreground">{error}</p>}
         {!lesson && !error && (
