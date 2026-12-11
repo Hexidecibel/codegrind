@@ -9,6 +9,7 @@ import {
   DEEP_DIVE_INTERVIEWER_SYSTEM,
   DEEP_DIVE_SPEC,
   buildDeepDiveContext,
+  renderDeepDiveGraderContext,
   coerceDimensions,
   coerceFidelity,
   projectOptions,
@@ -87,5 +88,25 @@ describe('the deep-dive spec', () => {
   it('frames the context: resume lines are known to the interviewer, stories are not', () => {
     expect(buildDeepDiveContext('staff', { source: 'resume', line: 'L' })).toMatch(/from their resume/);
     expect(buildDeepDiveContext('staff', { source: 'story', line: 'L' })).toMatch(/they will tell you the rest/);
+    expect(buildDeepDiveContext('staff', { source: 'story', line: 'L' })).not.toMatch(/THREADS/);
+  });
+
+  const SEEDS = [{ id: 'q-conn', title: 'Queue connectors', line: 'Self-service queue connectors.', threads: ['Where did the keys live?'], facts: ['Keys were passed downstream.'] }];
+
+  it('offers prep seeds first and resolves one with its threads and facts', () => {
+    expect(projectOptions(bank, resume, SEEDS)[0]).toEqual({ source: 'seed', id: 'q-conn', title: 'Queue connectors', where: 'prep seed' });
+    const p = resolveProject({ source: 'seed', id: 'q-conn' }, null, null, SEEDS);
+    expect(p).toMatchObject({ source: 'seed', line: 'Self-service queue connectors.', threads: ['Where did the keys live?'] });
+    expect(() => resolveProject({ source: 'seed', id: 'nope' }, null, null, SEEDS)).toThrow(MockPrepError);
+  });
+
+  it('a seed gives the interviewer its threads (questions) but only the grader its facts', () => {
+    const p = resolveProject({ source: 'seed', id: 'q-conn' }, null, null, SEEDS);
+    const ctx = buildDeepDiveContext('senior', p);
+    expect(ctx).toMatch(/from their resume/);
+    expect(ctx).toMatch(/THREADS TO PULL ON[^\n]*\n- Where did the keys live\?/);
+    expect(ctx).not.toMatch(/passed downstream/);
+    const g = renderDeepDiveGraderContext(p, { ok: false, error: 'off', off: true }, { ok: false, error: 'off', off: true });
+    expect(g).toMatch(/PREP SEED[^\n]*\n- Keys were passed downstream\./);
   });
 });

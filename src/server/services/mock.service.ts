@@ -17,6 +17,7 @@
 //     the mock) gets a 409 and re-reads, rather than answering a question it
 //     never saw.
 
+import { CANDIDATE_PROFILE } from './candidate-profile.js';
 import { mockPickOptions } from './concept.service.js';
 import { nanoid } from 'nanoid';
 import { DEFAULT_MOCK_LEVEL, isMockLevel, type MockLevel } from '../../shared/sd.js';
@@ -284,13 +285,13 @@ export async function previewPlan(kindRaw: unknown, levelRaw?: unknown): Promise
 
 /**
  * GET /api/mock/projects — what the project deep-dive's start card offers:
- * story-bank stories, then master-resume highlights and projects. Free (two
+ * prep seeds (local profile), story-bank stories, then master-resume highlights and projects. Free (two
  * localhost reads, no model). A source that is down is reported, not fatal.
  */
 export async function deepDiveProjects(fetchImpl?: typeof fetch): Promise<DdProjectsResponse> {
   const [bank, resume] = await Promise.all([fetchStoryBank(fetchImpl), fetchMasterResume(fetchImpl)]);
   return {
-    options: projectOptions(bank.ok ? bank.bank : null, resume.ok ? resume.resume : null),
+    options: projectOptions(bank.ok ? bank.bank : null, resume.ok ? resume.resume : null, CANDIDATE_PROFILE.deepDiveSeeds),
     // Off is not an error: the picker just offers the typed one-liner.
     errors: [
       ...(bank.ok || bank.off ? [] : [`story bank: ${bank.error}`]),

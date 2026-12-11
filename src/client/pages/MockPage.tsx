@@ -269,6 +269,7 @@ function ProjectPicker({ value, onChange }: { value: DdProjectChoice; onChange: 
     if (typedOnly && value.source !== 'typed') onChange({ source: 'typed', text: '' });
   }, [typedOnly, value.source, onChange]);
   const key = value.source === 'typed' ? 'typed' : `${value.source}:${value.id ?? ''}`;
+  const seeds = data?.options.filter((o) => o.source === 'seed') ?? [];
   const stories = data?.options.filter((o) => o.source === 'story') ?? [];
   const resume = data?.options.filter((o) => o.source === 'resume') ?? [];
   return (
@@ -282,12 +283,21 @@ function ProjectPicker({ value, onChange }: { value: DdProjectChoice; onChange: 
             if (v === 'typed') onChange({ source: 'typed', text: value.text ?? '' });
             else {
               const [source, ...rest] = v.split(':');
-              onChange({ source: source as 'story' | 'resume', id: rest.join(':') });
+              onChange({ source: source as 'story' | 'resume' | 'seed', id: rest.join(':') });
             }
           }}
           className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
           <option value="story:">{data ? 'Pick a project…' : 'Loading your projects…'}</option>
+          {seeds.length > 0 && (
+            <optgroup label="Prep seeds">
+              {seeds.map((o) => (
+                <option key={o.id} value={`seed:${o.id}`}>
+                  {o.title}
+                </option>
+              ))}
+            </optgroup>
+          )}
           {stories.length > 0 && (
             <optgroup label="Story bank">
               {stories.map((o) => (
@@ -357,6 +367,7 @@ function StartCard() {
   const [prompts, setPrompts] = useState<MockPromptOption[]>([]);
   // Phase H3: AI prompts are labelled practice until enough AI concepts are known.
   const [aiUnlocked, setAiUnlocked] = useState(false);
+  const [serverlessUnlocked, setServerlessUnlocked] = useState(false);
   // Planned kinds (behavioral): the competencies it will ask about, and whether
   // the story bank loaded. `null` while loading; the start sends the plan back.
   const [plan, setPlan] = useState<MockPlanPreview | null>(null);
@@ -387,6 +398,7 @@ function StartCard() {
       .then((r) => {
         setPrompts(r.prompts);
         setAiUnlocked(r.aiUnlocked === true);
+        setServerlessUnlocked(r.serverlessUnlocked === true);
       })
       .catch(setError);
   }, [kind]);
@@ -551,6 +563,7 @@ function StartCard() {
                   {p.title}
                   {p.familiar ? info.start.familiarTag : ''}
                   {p.ai ? (aiUnlocked ? ' (AI system)' : ' (AI — practice: concepts still being learned)') : ''}
+                  {p.serverless ? (serverlessUnlocked ? ' (serverless)' : ' (serverless — practice: concepts still being learned)') : ''}
                 </option>
               ))}
             </select>
@@ -560,6 +573,9 @@ function StartCard() {
                 : info.start.pickHint}
               {kind === 'system-design' && !aiUnlocked && !promptId && (
                 <> AI-system prompts join the random pick once 5 AI concepts are known (<Link to="/concepts" className="tap-inline underline underline-offset-4">AI-systems track</Link>).</>
+              )}
+              {kind === 'system-design' && !serverlessUnlocked && !promptId && (
+                <> Serverless prompts join it once 4 Serverless &amp; AWS concepts are known.</>
               )}
             </span>
           </label>

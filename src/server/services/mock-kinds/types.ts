@@ -22,6 +22,7 @@ import type {
 import type { Difficulty, ProblemRecord, RunResult, Topic } from '../../../shared/types.js';
 import type { ConceptSignal, MockLevel } from '../../../shared/sd.js';
 import type { ToolSpec } from '../llm.types.js';
+import type { DdProjectSource } from '../../../shared/deep-dive.js';
 import type { InterviewerReply } from '../mock.state.js';
 
 export interface MockKindSpec {
@@ -124,7 +125,7 @@ export interface MockPrep {
   /** Coding: the full problem, for buildContext only (never stored on the state). */
   problem?: ProblemRecord;
   /** Project deep-dive: the chosen project (`line` is what the interviewer is told). */
-  project?: { source: 'story' | 'resume' | 'typed'; id: string | null; title: string; line: string };
+  project?: { source: DdProjectSource; id: string | null; title: string; line: string; threads?: readonly string[] };
 }
 
 /** A prepare hook refusing the start request's input (a bad project choice): a 400, not a 502. */

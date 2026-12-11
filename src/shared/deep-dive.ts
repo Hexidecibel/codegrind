@@ -69,13 +69,13 @@ export const DD_PROMPTS = [
 ] as const;
 
 /** Where a deep-dive project comes from. */
-export const DD_PROJECT_SOURCES = ['story', 'resume', 'typed'] as const;
+export const DD_PROJECT_SOURCES = ['story', 'resume', 'seed', 'typed'] as const;
 export type DdProjectSource = (typeof DD_PROJECT_SOURCES)[number];
 
 /** GET /api/mock/projects — what the start card offers. */
 export interface DdProjectOption {
   source: Exclude<DdProjectSource, 'typed'>;
-  /** story: the story id; resume: `<experience id>#<highlight index>`. */
+  /** story: the story id; resume: `<experience id>#<highlight index>`; seed: the profile's seed id. */
   id: string;
   title: string;
   /** Employer / company, when known. */

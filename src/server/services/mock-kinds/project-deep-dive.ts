@@ -1,8 +1,8 @@
 // =============================================================================
 // mock-kinds/project-deep-dive — the Staff project deep-dive, as a spec (Phase H4)
 // =============================================================================
-// The candidate picks ONE project (a story-bank story, a master-resume line, or
-// a typed one-liner). The interviewer drills about five levels into it:
+// The candidate picks ONE project (a story-bank story, a master-resume line, a
+// prep seed from the local candidate profile, or a typed one-liner). The interviewer drills about five levels into it:
 // overview → architecture → alternatives → hardest problem → failure → numbers
 // → alignment → retro.
 //
@@ -34,6 +34,7 @@ import {
   type StoryBankResult,
 } from '../story-bank.js';
 import { CARD_FRONT_STYLE, coercers, gradeTool, interviewerTool } from './common.js';
+import { CANDIDATE_PROFILE, type DeepDiveSeed } from '../candidate-profile.js';
 import { MockPrepError, type MockKindSpec, type MockPrep, type MockPrepareArgs } from './types.js';
 
 const INFO = MOCK_KIND_INFO['project-deep-dive'];
@@ -144,11 +145,20 @@ export interface ResolvedProject {
   title: string;
   /** The one line the interviewer gets (what a real interviewer has from the resume). */
   line: string;
+  /** Seed only: follow-ups the interviewer should pull on (questions, never facts). */
+  threads?: readonly string[];
+  /** Seed only: confirmed facts, for the grader. */
+  facts?: readonly string[];
 }
 
-/** The start card's options: bank stories, then resume highlights and projects. Pure. */
-export function projectOptions(bank: StoryBank | null, resume: MasterResume | null): DdProjectOption[] {
+/** The start card's options: prep seeds, bank stories, then resume highlights and projects. Pure. */
+export function projectOptions(
+  bank: StoryBank | null,
+  resume: MasterResume | null,
+  seeds: readonly DeepDiveSeed[] = []
+): DdProjectOption[] {
   const out: DdProjectOption[] = [];
+  for (const s of seeds) out.push({ source: 'seed', id: s.id, title: s.title, where: 'prep seed' });
   for (const s of bank?.stories ?? []) out.push({ source: 'story', id: s.id, title: s.title, where: s.employer ?? '' });
   for (const e of resume?.experience ?? []) {
     e.highlights.forEach((h, i) => out.push({ source: 'resume', id: `${e.id}#${i}`, title: h, where: e.company }));
@@ -161,7 +171,12 @@ export function projectOptions(bank: StoryBank | null, resume: MasterResume | nu
 }
 
 /** The choice, validated and resolved against the material. Throws MockPrepError on a bad choice. */
-export function resolveProject(choice: unknown, bank: StoryBank | null, resume: MasterResume | null): ResolvedProject {
+export function resolveProject(
+  choice: unknown,
+  bank: StoryBank | null,
+  resume: MasterResume | null,
+  seeds: readonly DeepDiveSeed[] = []
+): ResolvedProject {
   const c = (choice ?? {}) as Record<string, unknown>;
   if (c.source === 'typed') {
     const text = typeof c.text === 'string' ? c.text.replace(/\s+/g, ' ').trim() : '';
@@ -170,6 +185,11 @@ export function resolveProject(choice: unknown, bank: StoryBank | null, resume: 
     return { source: 'typed', id: null, title: line.length > 80 ? `${line.slice(0, 77)}…` : line, line };
   }
   const id = typeof c.id === 'string' ? c.id : '';
+  if (c.source === 'seed') {
+    const s = seeds.find((x) => x.id === id);
+    if (!s) throw new MockPrepError('That prep seed is not in the candidate profile.');
+    return { source: 'seed', id: s.id, title: s.title, line: s.line, threads: s.threads, facts: s.facts };
+  }
   if (c.source === 'story') {
     if (!bank) throw new MockPrepError('The story bank is unavailable — pick a resume line or type the project.');
     const s = bank.stories.find((x) => x.id === id);
@@ -187,15 +207,23 @@ export function resolveProject(choice: unknown, bank: StoryBank | null, resume: 
 }
 
 /** The frozen setup message. The project line only — never the bank. */
-export function buildDeepDiveContext(level: MockLevel, project: Pick<ResolvedProject, 'source' | 'line'>): string {
+export function buildDeepDiveContext(level: MockLevel, project: Pick<ResolvedProject, 'source' | 'line' | 'threads'>): string {
+  const threads = project.threads ?? [];
   return [
     'MOCK SETUP',
     'Interview: project deep-dive',
     `Level the candidate is interviewing for: ${MOCK_LEVEL_LABEL[level]}`,
     `The project they chose: ${project.line}`,
-    project.source === 'resume'
+    project.source === 'resume' || project.source === 'seed'
       ? '(This line is from their resume — you have read it, as a real interviewer would have.)'
       : '(This is all you know about it — they will tell you the rest.)',
+    // Seeds only, so every other context stays byte-identical.
+    ...(threads.length
+      ? [
+          'THREADS TO PULL ON — the follow-ups an interviewer who read this line would have ready. They are questions, not facts: never state or hint at an answer; work them in where they follow from what the candidate said.',
+          ...threads.map((t) => `- ${t}`),
+        ]
+      : []),
     `Time budget: ${INFO.minutes} minutes, at most ${INFO.turnCap} candidate turns. Roughly 4-5 minutes per stage.`,
     '',
     'Begin: give your opening (mode interview, stage overview).',
@@ -207,6 +235,13 @@ export function renderDeepDiveGraderContext(project: ResolvedProject, bank: Stor
   return [
     `THE PROJECT: ${project.line} [source: ${project.source}${project.id ? `, id ${project.id}` : ''}]`,
     '',
+    ...(project.facts?.length
+      ? [
+          "PREP SEED — the candidate's own confirmed notes on this project. Treat each line as CONFIRMED material, like a confirmed story field; anything beyond it still needs the bank or the resume.",
+          ...project.facts.map((f) => `- ${f}`),
+          '',
+        ]
+      : []),
     bank.ok
       ? [
           `STORY BANK (frozen at start — ${bank.bank.stories.length} stories). Material under CONFIRMED is what the candidate has said is true; OPEN QUESTIONS are not facts; caveats say how a story must be told.`,
@@ -223,12 +258,23 @@ export function renderDeepDiveGraderContext(project: ResolvedProject, bank: Stor
 
 async function prepareDeepDive(args: MockPrepareArgs): Promise<MockPrep> {
   const [bank, resume] = await Promise.all([fetchStoryBank(args.fetchImpl), fetchMasterResume(args.fetchImpl)]);
-  const project = resolveProject(args.options, bank.ok ? bank.bank : null, resume.ok ? resume.resume : null);
+  const project = resolveProject(
+    args.options,
+    bank.ok ? bank.bank : null,
+    resume.ok ? resume.resume : null,
+    CANDIDATE_PROFILE.deepDiveSeeds
+  );
   return {
     graderContext: renderDeepDiveGraderContext(project, bank, resume),
     reasons: {},
     brief: project.title,
-    project: { source: project.source, id: project.id, title: project.title, line: project.line },
+    project: {
+      source: project.source,
+      id: project.id,
+      title: project.title,
+      line: project.line,
+      ...(project.threads?.length ? { threads: project.threads } : {}),
+    },
   };
 }
 

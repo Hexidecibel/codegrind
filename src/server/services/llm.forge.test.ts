@@ -10,6 +10,7 @@ const FACTS = renderKnownFacts({
   knownFacts: ['Acme was a NEW product, not a migration.', 'widgetly has NO live customers.'],
   ownWork: [],
   familiarSystems: [],
+  deepDiveSeeds: [],
 });
 
 describe('the forge prompt', () => {

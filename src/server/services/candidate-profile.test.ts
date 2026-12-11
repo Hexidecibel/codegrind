@@ -24,6 +24,7 @@ const PROFILE = {
   knownFacts: ['Acme was a new product.'],
   ownWork: ['widgetly: a document tool with no customers.'],
   familiarSystems: ['wedding-jukebox'],
+  deepDiveSeeds: [],
 };
 
 describe('where the profile is read from', () => {
@@ -57,7 +58,29 @@ describe('loadCandidateProfile', () => {
       knownFacts: ['a', 'b'],
       ownWork: [],
       familiarSystems: [],
+      deepDiveSeeds: [],
     });
+  });
+
+  it('parse keeps only seeds with a slug id, a title and a line (first id wins)', () => {
+    const p = parseCandidateProfile({
+      deepDiveSeeds: [
+        { id: 'queue-connectors', title: ' Queue connectors ', line: 'Self-service  queue connectors.', threads: ['Where did keys live?', 3], facts: ['Keys passed downstream.'] },
+        { id: 'queue-connectors', title: 'dupe', line: 'dupe' },
+        { id: 'Bad Id', title: 't', line: 'l' },
+        { id: 'no-line', title: 't' },
+        'junk',
+      ],
+    });
+    expect(p.deepDiveSeeds).toEqual([
+      {
+        id: 'queue-connectors',
+        title: 'Queue connectors',
+        line: 'Self-service queue connectors.',
+        threads: ['Where did keys live?'],
+        facts: ['Keys passed downstream.'],
+      },
+    ]);
   });
 });
 
