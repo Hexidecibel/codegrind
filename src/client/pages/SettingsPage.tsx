@@ -53,6 +53,7 @@ import {
   ENV_PINNED_TITLE,
 } from '@/client/components/setup/ProviderPicker';
 import { LanguagePicker } from '@/client/components/LanguagePicker';
+import { PickPrefsPanel } from '@/client/components/PickPrefsPanel';
 import { Badge } from '@/client/components/ui/badge';
 import { sourceLabel, roleIsEnvPinned } from '@/client/lib/provider-source';
 import { cn } from '@/lib/utils';
@@ -495,6 +496,20 @@ export function SettingsPage() {
             takes effect on the next thing the app generates.
           </p>
         </header>
+
+        <div id="patterns">
+          <Section
+            title="What it gives you"
+            blurb={
+              <>
+                Which difficulties and patterns Grind, Today and Just grind serve you. Grind the
+                patterns you know, learn up to two new ones on easy problems, park the rest.
+              </>
+            }
+          >
+            <PickPrefsPanel />
+          </Section>
+        </div>
 
         <Section
           title="How you're routed"

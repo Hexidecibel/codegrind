@@ -5,6 +5,7 @@
 import type { PatternCheck, PatternId, PatternsState } from '@/shared/pattern-shapes';
 import type { ClosenessStats } from '@/shared/closeness';
 import type { WeeklyResponse } from '@/shared/weekly';
+import type { PickPrefs } from '@/shared/pick-prefs';
 import type {
   Problem,
   RunResult,
@@ -17,6 +18,7 @@ import type {
   Difficulty,
   SessionStartResponse,
   GrindProblem,
+  JustGrindDone,
   SessionPlan,
   ChatTurn,
   AskResponse,
@@ -277,7 +279,7 @@ export function getHint(
 // ---------------------------------------------------------------------------
 /** POST /api/session/start — plan a sitting + serve the first adaptive problem. */
 export function startSession(
-  pin: { topic?: string; tag?: string } = {},
+  pin: { topic?: string; tag?: string; mode?: 'just' } = {},
 ): Promise<SessionStartResponse> {
   return request<SessionStartResponse>('/api/session/start', {
     method: 'POST',
@@ -295,8 +297,9 @@ export function startSession(
 export function nextInSession(
   sessionId: string,
   skipProblemId?: string,
-): Promise<GrindProblem> {
-  return request<GrindProblem>(
+): Promise<GrindProblem | JustGrindDone> {
+  // A "Just grind" sitting answers its last /next with the done summary.
+  return request<GrindProblem | JustGrindDone>(
     `/api/session/${encodeURIComponent(sessionId)}/next`,
     {
       method: 'POST',
@@ -388,6 +391,8 @@ export function updateSettings(patch: {
   apiKey?: string;
   aiReviews?: boolean;
   envelopeFadeSteps?: boolean;
+  /** Partial: only the named fields change (difficulties, patterns, includeReviews). */
+  pickPrefs?: Partial<PickPrefs>;
 }): Promise<SettingsResponse> {
   return request<SettingsResponse>('/api/settings', {
     method: 'PUT',

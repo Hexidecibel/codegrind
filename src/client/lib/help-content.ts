@@ -223,7 +223,7 @@ export const HELP_HINTS: Readonly<Record<HelpHintId, HelpHint>> = {
     section: 'scheduler',
   },
   'cold-review': {
-    title: 'Cold review',
+    title: 'Review',
     body: [
       'You already saw this problem and either missed it or took help. It comes back with the hint button gone, because the point is to find out whether you can now do it unaided.',
       'Solve it clean and it leaves the review queue for good. The Answer button is still there if you are stuck — it just costs the same as it always does.',

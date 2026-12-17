@@ -137,6 +137,8 @@ export interface SolveSurfaceProps {
    * approach and a time complexity.
    */
   requirePrediction?: boolean;
+  /** "Just grind": the Hint button is gone (the session is no hints, predict first). */
+  noHints?: boolean;
   /**
    * A coding mock interview. Submit runs the hidden tests through the MOCK
    * (`mode: 'mock'`: nothing recorded in the grind — no attempt, skill, SRS or
@@ -197,6 +199,7 @@ export function SolveSurface({
   reviewMode = false,
   sessionAssistance,
   requirePrediction = false,
+  noHints = false,
   mockId,
   onCodeChange,
   onResult,
@@ -881,6 +884,7 @@ export function SolveSurface({
   // desktop toolbar passes false everywhere and renders exactly as it always has.
   const hintButton = (grow = false) =>
     !reviewMode &&
+    !noHints &&
     !mockId && (
       <Button
         variant="outline"
@@ -984,7 +988,7 @@ export function SolveSurface({
   const reviewNote = reviewMode && (
     <div className="flex shrink-0 items-center gap-2 border-b border-rose-500/25 bg-rose-500/[0.07] px-4 py-1.5 text-xs text-rose-300/90">
       <Snowflake className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-      Cold review — no hints, solve it from scratch.
+      Review — no hints, solve it from scratch.
       {/* The banner says WHAT is happening; the missing Hint button is the part
           that reads as a bug rather than a rule, so the hint says why it is
           gone, what clears the queue, and that Answer is still there. */}
@@ -1271,7 +1275,7 @@ export function SolveSurface({
             // enough words to mean something on first sight; the full rule
             // lives in the aria-label/tooltip and the Problem-tab notice.
             <span
-              aria-label="Cold review — no hints, solve it from scratch."
+              aria-label="Review — no hints, solve it from scratch."
               className="ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-rose-300"
             >
               <Snowflake aria-hidden className="h-3 w-3 text-rose-400" />
@@ -1281,7 +1285,7 @@ export function SolveSurface({
         }
         title={
           reviewMode
-            ? 'Cold review — no hints, solve it from scratch.'
+            ? 'Review — no hints, solve it from scratch.'
             : undefined
         }
       />}

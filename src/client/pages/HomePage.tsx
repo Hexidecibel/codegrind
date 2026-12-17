@@ -68,11 +68,13 @@ import { TargetCard } from '@/client/components/home/TargetCard';
 import { RefreshBanner } from '@/client/components/home/RefreshBanner';
 import { WarmupChecklist, warmupItems } from '@/client/components/home/WarmupChecklist';
 import { WeekPanel } from '@/client/components/home/WeekPanel';
+import { JustGrindCard } from '@/client/components/home/JustGrindCard';
 import { CARD } from '@/client/components/home/HomeCard';
 import { helpHref } from '@/client/lib/help-content';
 import { mockKindInfo } from '@/shared/mock-kinds';
 import {
   endTodayEarly,
+  getSettings,
   getToday,
   getWeekly,
   runTodayDebrief,
@@ -930,6 +932,7 @@ export function PhoneToday({
   onTurnOffRefresh,
   error,
   debrief,
+  justGrind,
 }: {
   state: TodayState;
   week: WeeklyResponse | null;
@@ -939,12 +942,15 @@ export function PhoneToday({
   error?: string | null;
   /** The debrief panel, rendered at the bottom. */
   debrief?: ReactNode;
+  /** The "Just grind" card, rendered under the header. */
+  justGrind?: ReactNode;
 }) {
   const next = phoneNext(state.steps, state.mockKind);
   const { phone, ipad } = splitByPlace(state.steps, state.mockKind);
   return (
     <div className="mx-auto max-w-md space-y-4 p-4">
       <PhoneHeader state={state} />
+      {justGrind}
       {state.refresh.on && <RefreshBanner r={state.refresh} busy={busy} onTurnOff={onTurnOffRefresh} />}
       {next ? <PhoneNextCard state={state} step={next} busy={busy} onSkip={onSkip} /> : <PhoneSession state={state} />}
       {error && <p className="text-sm text-destructive-foreground">{error}</p>}
@@ -968,6 +974,7 @@ export function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [debriefBusy, setDebriefBusy] = useState(false);
+  const [filterSummary, setFilterSummary] = useState<string | null>(null);
   const isPhone = useIsPhone();
 
   useEffect(() => {
@@ -978,6 +985,10 @@ export function HomePage() {
     getWeekly()
       .then(setWeek)
       .catch(() => setWeek(null));
+    // The pick filter in one line, under the Just grind button. Optional.
+    getSettings()
+      .then((st) => setFilterSummary(st.pickInfo?.summary ?? null))
+      .catch(() => setFilterSummary(null));
   }, []);
 
   // Step reviews / the auto debrief are written server-side in the background.
@@ -1055,6 +1066,7 @@ export function HomePage() {
           onSkip={(id) => void act(() => skipTodayStep(id, true))}
           onTurnOffRefresh={() => void act(() => setTodayRefresh(false))}
           debrief={<DebriefPanel state={state} busy={debriefBusy} onRun={runDebrief} />}
+          justGrind={<JustGrindCard summary={filterSummary} />}
         />
       </div>
     );
@@ -1066,6 +1078,7 @@ export function HomePage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-4 p-4 sm:p-6">
+        <JustGrindCard summary={filterSummary} />
         <Header state={state}>
           {state.refresh.on && (
             <RefreshBanner r={state.refresh} busy={busy} onTurnOff={() => void act(() => setTodayRefresh(false))} />

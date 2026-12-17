@@ -16,7 +16,15 @@
 // pure so it can be tested without a browser.
 
 import type { Language } from '@/shared/languages';
-import type { CoachNudge, Problem, SessionPlan, SchedulerWhy, Topic } from '@/shared/types';
+import type {
+  CoachNudge,
+  JustGrindProgress,
+  JustGrindSummary,
+  Problem,
+  SessionPlan,
+  SchedulerWhy,
+  Topic,
+} from '@/shared/types';
 
 /** Everything needed to resume a grind session across a refresh. */
 export interface GrindSnapshot {
@@ -30,6 +38,10 @@ export interface GrindSnapshot {
   solved: number;
   streak: number;
   topics: Topic[];
+  /** "Just grind": where this problem sits in the fixed session (1/3…). */
+  just?: JustGrindProgress;
+  /** "Just grind": the session is over; the done-for-today summary. */
+  done?: JustGrindSummary;
 }
 
 /**

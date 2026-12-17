@@ -10,8 +10,20 @@ import {
   RotateCcw,
   Sparkles,
   BookOpen,
+  Play,
+  SlidersHorizontal,
+  GraduationCap,
+  Home,
+  XCircle,
 } from 'lucide-react';
-import { TOPICS, type SubmitResult, type Topic, type Primer, type CoachNudge } from '@/shared/types';
+import {
+  TOPICS,
+  type SubmitResult,
+  type Topic,
+  type Primer,
+  type CoachNudge,
+  type JustGrindSummary,
+} from '@/shared/types';
 import {
   startSession,
   nextInSession,
@@ -22,7 +34,9 @@ import {
   getBankStatus,
   getToday,
   markLessonRead,
+  updateSettings,
 } from '@/client/lib/api';
+import { PickPrefsPanel } from '@/client/components/PickPrefsPanel';
 import { activeGate, dismissGate, learnHref, pinFromSearch } from '@/client/lib/read-first';
 import { presetToOverrides, type AssistanceSettings } from '@/client/lib/assistance';
 import { isGrindLink, todayStepFrom, type TodayLink } from '@/client/lib/today-flow';
@@ -74,6 +88,11 @@ function GrindScreen() {
   const [resuming, setResuming] = useState(!!snapshot);
   const [error, setError] = useState<string | null>(null);
   const [reviewDue, setReviewDue] = useState(0);
+  // The pick filter in one line ("Mediums only · grinding 10 · fresh only"), shown in the strip.
+  const [filterSummary, setFilterSummary] = useState<string | null>(null);
+  const [showPrefs, setShowPrefs] = useState(false);
+  // ?just=1 (Home's "Just grind" button): start a guided session, once.
+  const justEntry = useRef(false);
   // The problem a verdict has come back for in this page's lifetime — what
   // tells "Next" apart from "Skip" on a review. Not persisted: after a reload
   // the label may say Skip for a review already submitted, and the server
@@ -119,6 +138,14 @@ function GrindScreen() {
   useEffect(() => {
     void refreshReviewDue();
   }, [refreshReviewDue]);
+
+  useEffect(() => {
+    getSettings()
+      .then((st) => setFilterSummary(st.pickInfo?.summary ?? null))
+      .catch(() => {
+        /* non-critical */
+      });
+  }, []);
 
   // Free (three indexed counts, no LLM), and re-read after every advance because
   // a generation that just happened updates the estimate.
@@ -231,7 +258,7 @@ function GrindScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const start = useCallback(async (pin?: { topic: Topic; tag?: string }) => {
+  const start = useCallback(async (pin?: { topic: Topic; tag?: string } | { mode: 'just' }) => {
     setError(null);
     setStarting(true);
     try {
@@ -246,6 +273,7 @@ function GrindScreen() {
         solved: 0,
         streak: 0,
         topics: [res.why.topic],
+        just: res.just,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start session');
@@ -266,6 +294,11 @@ function GrindScreen() {
         snapshot.sessionId,
         snapshot.why.kind === 'review' ? snapshot.problem.id : undefined,
       );
+      if ('done' in gp) {
+        // A Just-grind session is over: the done-for-today card replaces the problem.
+        setSnapshot((prev) => (prev ? { ...prev, done: gp.done } : prev));
+        return;
+      }
       setSnapshot((prev) =>
         prev
           ? {
@@ -275,6 +308,7 @@ function GrindScreen() {
               upNext: gp.upNext,
               readFirst: gp.readFirst,
               topics: uniqueTopics(prev.topics, gp.why.topic),
+              just: gp.just,
             }
           : prev,
       );
@@ -331,6 +365,17 @@ function GrindScreen() {
     void start(pin);
   }, [resuming, starting, todayStep, location.search, navigate, snapshot, start]);
 
+  // Entering from Home's "Just grind" (?just=1), once: start a guided session —
+  // unless one is already in progress (then resume it).
+  useEffect(() => {
+    if (justEntry.current || resuming || starting) return;
+    if (new URLSearchParams(location.search).get('just') !== '1') return;
+    justEntry.current = true;
+    navigate('/grind', { replace: true });
+    if (snapshot?.just && !snapshot.done) return;
+    void start({ mode: 'just' });
+  }, [resuming, starting, location.search, navigate, snapshot, start]);
+
   const closeGate = useCallback((g: CoachNudge, read: boolean) => {
     dismissGate(g.topic);
     setGateTick((t) => t + 1);
@@ -382,10 +427,32 @@ function GrindScreen() {
     );
   }
 
+  // ---- Just grind: done for today -------------------------------------------
+  if (snapshot?.done) {
+    return (
+      <JustDoneCard
+        done={snapshot.done}
+        onAgain={() => void start({ mode: 'just' })}
+        onKeepGoing={() => void start()}
+        onHome={() => {
+          setSnapshot(null);
+          navigate('/');
+        }}
+        starting={starting}
+      />
+    );
+  }
+
   // ---- Active session -------------------------------------------------------
   if (snapshot) {
+    const just = snapshot.just;
     const sessionStrip = (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        {just && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+            Just grind {just.step}/{just.total} · {JUST_KIND_LABEL[just.kind]}
+          </span>
+        )}
         <span className="inline-flex items-center gap-1 font-semibold">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
           {snapshot.solved} solved
@@ -400,7 +467,17 @@ function GrindScreen() {
           />
           {snapshot.streak} streak
         </span>
-        {reviewDue > 0 && (
+        {filterSummary && (
+          <Link
+            to="/settings#patterns"
+            title="What it gives you: change it in Settings"
+            className="tap-link hidden items-center gap-1 rounded-full border border-border px-2 py-0.5 text-muted-foreground hover:text-foreground md:inline-flex"
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+            {filterSummary}
+          </Link>
+        )}
+        {reviewDue > 0 && !just && (
           <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-semibold text-rose-300/90">
             <RotateCcw className="h-3 w-3" />
             {reviewDue} due for review
@@ -477,7 +554,11 @@ function GrindScreen() {
               </>
             ) : (
               <>
-                {skipsReview ? 'Skip for now' : 'Next problem'}{' '}
+                {skipsReview
+                  ? 'Skip for now'
+                  : just && just.step >= just.total
+                    ? 'Finish'
+                    : 'Next problem'}{' '}
                 <ArrowRight className="h-4 w-4" />
               </>
             )}
@@ -492,7 +573,8 @@ function GrindScreen() {
         problem={snapshot.problem}
         reviewMode={snapshot.why.kind === 'review'}
         sessionAssistance={todayStep ? TODAY_ASSISTANCE : undefined}
-        requirePrediction={todayStep === 'problem1' || todayStep === 'problem2'}
+        requirePrediction={!!just || todayStep === 'problem1' || todayStep === 'problem2'}
+        noHints={!!just}
         banner={
           <>
             <CoachBanner
@@ -536,17 +618,17 @@ function GrindScreen() {
 
   // ---- Start hero -----------------------------------------------------------
   return (
-    <div className="flex h-full items-center justify-center p-6">
-      <div className="max-w-md space-y-6 text-center">
+    <div className="flex h-full justify-center overflow-y-auto p-6">
+      <div className="my-auto max-w-xl space-y-6 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
           <Zap className="h-7 w-7" />
         </div>
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight">Adaptive grind</h1>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            No topic picking. The coach reads your mastery, plans a session, and
-            drills what you need next — reinforcing weak patterns, spinning up
-            variations, and leveling you up as you go. Just sit down and grind.
+            No topic picking. The coach reads your mastery and serves what you need
+            next, from the patterns and difficulties you chose. Never a problem you
+            have already seen, unless it is labelled Review.
           </p>
         </div>
 
@@ -555,23 +637,55 @@ function GrindScreen() {
         )}
 
         <div className="space-y-3">
-          <Button
-            size="lg"
-            onClick={() => void start()}
-            disabled={starting}
-            className="gap-2"
-          >
-            {starting ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin" /> Planning your
-                session…
-              </>
-            ) : (
-              <>
-                <Zap className="h-5 w-5" /> Start grinding
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              size="lg"
+              onClick={() => void start({ mode: 'just' })}
+              disabled={starting}
+              className="gap-2"
+            >
+              {starting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" /> Picking for you…
+                </>
+              ) : (
+                <>
+                  <Play className="h-5 w-5" /> Just grind
+                </>
+              )}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => void start()}
+              disabled={starting}
+              className="gap-2"
+            >
+              <Zap className="h-5 w-5" /> Open-ended
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Just grind: 2 fresh mediums from different patterns, an easy from what you are
+            learning, and a review. No hints, predict first.
+          </p>
+          {filterSummary && (
+            <p className="text-xs text-muted-foreground">
+              <SlidersHorizontal className="mr-1 inline h-3 w-3" />
+              {filterSummary}{' '}
+              <button
+                type="button"
+                onClick={() => setShowPrefs((v) => !v)}
+                className="tap-link text-primary underline-offset-4 hover:underline"
+              >
+                {showPrefs ? 'done' : 'adjust what it gives you'}
+              </button>
+            </p>
+          )}
+          {showPrefs && (
+            <div className="rounded-lg border border-border p-4 text-left">
+              <PickPrefsPanel compact onChange={setFilterSummary} />
+            </div>
+          )}
           <div>
             <Link
               to="/manual"
@@ -659,6 +773,102 @@ function ReadFirstCard({
         <Button size="sm" variant="ghost" onClick={onSkip}>
           Skip
         </Button>
+      </div>
+    </div>
+  );
+}
+
+const JUST_KIND_LABEL = { grind: 'Grind', learn: 'Learn', review: 'Review' } as const;
+
+/**
+ * The end of a Just-grind session: what you did, the mock that is furthest
+ * behind (skippable), and any Learning pattern that has earned Grinding.
+ */
+function JustDoneCard({
+  done,
+  onAgain,
+  onKeepGoing,
+  onHome,
+  starting,
+}: {
+  done: JustGrindSummary;
+  onAgain: () => void;
+  onKeepGoing: () => void;
+  onHome: () => void;
+  starting: boolean;
+}) {
+  const [mockSkipped, setMockSkipped] = useState(false);
+  const [graduated, setGraduated] = useState<Topic[]>([]);
+  const firstTry = done.items.filter((i) => i.firstTry).length;
+  const graduate = async (t: Topic) => {
+    try {
+      await updateSettings({ pickPrefs: { patterns: { [t]: 'grinding' } as Record<Topic, 'grinding'> } });
+      setGraduated((g) => [...g, t]);
+    } catch {
+      /* leave the button; Settings can do it too */
+    }
+  };
+  return (
+    <div className="flex h-full justify-center overflow-y-auto p-6">
+      <div className="my-auto w-full max-w-md space-y-5">
+        <div className="space-y-1 text-center">
+          <h1 className="text-2xl font-bold tracking-tight">Done for today</h1>
+          <p className="text-sm text-muted-foreground">
+            {firstTry} of {done.items.length} passed on the first try.
+          </p>
+        </div>
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {done.items.map((i) => (
+            <li key={i.problemId} className="flex items-center gap-2 px-3 py-2 text-sm">
+              {i.firstTry ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              ) : i.solved ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-400" />
+              ) : (
+                <XCircle className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="min-w-0 flex-1 truncate">{i.title}</span>
+              <Badge variant="secondary" className="text-[10px]">
+                {JUST_KIND_LABEL[i.kind]} · {humanize(i.topic)}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+        {done.graduate
+          .filter((t) => !graduated.includes(t))
+          .map((t) => (
+            <div key={t} className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
+              <GraduationCap className="h-4 w-4 text-emerald-400" />
+              <span>{humanize(t)}: 3 of your last 4 easies first try. Ready to grind this one?</span>
+              <Button size="sm" className="ml-auto" onClick={() => void graduate(t)}>
+                Move to Grinding
+              </Button>
+            </div>
+          ))}
+        {done.mock && !mockSkipped && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm">
+            <span className="flex-1">
+              Furthest behind: <strong>{done.mock.label}</strong>. Want to do one now?
+            </span>
+            <Button size="sm" asChild>
+              <Link to={done.mock.href}>Start mock</Link>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setMockSkipped(true)}>
+              Skip
+            </Button>
+          </div>
+        )}
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" onClick={onHome} className="gap-1.5">
+            <Home className="h-4 w-4" /> Home
+          </Button>
+          <Button variant="outline" onClick={onKeepGoing} disabled={starting} className="gap-1.5">
+            <Zap className="h-4 w-4" /> Keep going (open-ended)
+          </Button>
+          <Button onClick={onAgain} disabled={starting} className="gap-1.5">
+            <Play className="h-4 w-4" /> Another round
+          </Button>
+        </div>
       </div>
     </div>
   );

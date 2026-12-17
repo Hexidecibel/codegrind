@@ -57,7 +57,7 @@ export const KIND_META: Record<
     icon: Sparkles,
   },
   review: {
-    label: 'Cold review',
+    label: 'Review',
     className:
       'border-rose-500/40 bg-gradient-to-r from-rose-500/15 to-amber-500/10 text-rose-300',
     icon: Snowflake,
