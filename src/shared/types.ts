@@ -948,6 +948,8 @@ export interface SettingsResponse {
   aiReviews: boolean;
   /** Envelope Guided: fade a step type after 3 right in a row (default off). */
   envelopeFadeSteps: boolean;
+  /** Provide a MinHeap global in JavaScript submissions (default off). */
+  jsMinHeap: boolean;
   /** What problems the grind may hand out: difficulties, pattern states, reviews. */
   pickPrefs: PickPrefs;
   /** Read-only context for the pattern screen. */
@@ -978,6 +980,7 @@ export interface SettingsUpdateRequest {
   apiKey?: string;
   aiReviews?: boolean;
   envelopeFadeSteps?: boolean;
+  jsMinHeap?: boolean;
   /** Partial: only the given fields (and only the given patterns) change. */
   pickPrefs?: Partial<PickPrefs>;
 }

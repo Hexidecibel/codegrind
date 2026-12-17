@@ -32,6 +32,7 @@ import { harnessExists, unsupportedLanguageMessage } from '../services/harness.s
 import * as apikey from '../services/apikey.service.js';
 import { aiReviewsEnabled, setAiReviews } from '../services/ai-usage.service.js';
 import { envelopeFadeEnabled, setEnvelopeFade } from '../services/envelope.service.js';
+import { minHeapEnabled, setMinHeap } from '../services/js-prelude.service.js';
 import { getPickPrefs } from '../services/db.js';
 import { applyPickPrefsUpdate, checkPickPrefsUpdate, pickPrefsInfo } from '../services/pick-prefs.service.js';
 
@@ -44,6 +45,7 @@ function readSettings(): SettingsResponse {
     apiKey: apikey.describe(),
     aiReviews: aiReviewsEnabled(),
     envelopeFadeSteps: envelopeFadeEnabled(),
+    jsMinHeap: minHeapEnabled(),
     pickPrefs: getPickPrefs(),
     pickInfo: pickPrefsInfo(),
   };
@@ -71,6 +73,12 @@ const WRITERS: Record<string, SettingWriter> = {
   pickPrefs: {
     validate: (value) => checkPickPrefsUpdate(value),
     commit: (value) => applyPickPrefsUpdate(value),
+  },
+  jsMinHeap: {
+    validate: (value) => (typeof value === 'boolean' ? null : 'jsMinHeap must be true or false'),
+    commit: (value) => {
+      if (typeof value === 'boolean') setMinHeap(value);
+    },
   },
   aiReviews: {
     validate: (value) => (typeof value === 'boolean' ? null : 'aiReviews must be true or false'),

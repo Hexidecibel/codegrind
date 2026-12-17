@@ -238,3 +238,13 @@ describe('the API key, which is a setting and is not like the others', () => {
     });
   });
 });
+
+describe('jsMinHeap setting', () => {
+  it('defaults off, and round-trips', async () => {
+    expect(await (await app.request('/api/settings')).json()).toMatchObject({ jsMinHeap: false });
+    const res = await put({ jsMinHeap: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ jsMinHeap: true });
+    expect((await put({ jsMinHeap: 'yes' })).status).toBe(400);
+  });
+});

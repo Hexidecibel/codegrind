@@ -361,6 +361,7 @@ export function SettingsPage() {
   const [aiReviews, setAiReviews] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
   const [fadeSteps, setFadeSteps] = useState(false);
+  const [jsMinHeap, setJsMinHeap] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // The measurement from the last successful save, and the banner that says the
@@ -380,6 +381,7 @@ export function SettingsPage() {
     setLanguage(settings.language);
     setAiReviews(settings.aiReviews !== false);
     setFadeSteps(settings.envelopeFadeSteps === true);
+    setJsMinHeap(settings.jsMinHeap === true);
   }, []);
 
   const toggleAiReviews = useCallback(async (on: boolean) => {
@@ -402,6 +404,16 @@ export function SettingsPage() {
       setFadeSteps(next.envelopeFadeSteps === true);
     } catch {
       setFadeSteps(!on);
+    }
+  }, []);
+
+  const toggleJsMinHeap = useCallback(async (on: boolean) => {
+    setJsMinHeap(on);
+    try {
+      const next = await updateSettings({ jsMinHeap: on });
+      setJsMinHeap(next.jsMinHeap === true);
+    } catch {
+      setJsMinHeap(!on);
     }
   }, []);
 
@@ -508,6 +520,21 @@ export function SettingsPage() {
             }
           >
             <PickPrefsPanel />
+            <label className="mt-4 flex items-center gap-3 rounded-xl border bg-card p-4 shadow">
+              <Switch
+                checked={jsMinHeap}
+                onCheckedChange={(v) => void toggleJsMinHeap(v)}
+                aria-label="Provide MinHeap in JavaScript"
+              />
+              <span className="text-sm">
+                Provide MinHeap in JavaScript
+                <span className="block text-xs text-muted-foreground">
+                  {jsMinHeap
+                    ? 'On — a MinHeap class is available to your JavaScript solutions (define your own and it wins).'
+                    : 'Off — write the heap yourself.'}
+                </span>
+              </span>
+            </label>
           </Section>
         </div>
 

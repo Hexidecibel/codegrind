@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { getSettings } from '@/client/lib/api';
+import { MINHEAP_HINT } from '@/shared/js-prelude';
 import { Link } from 'react-router-dom';
 import { patternForTopic, patternHref } from '@/shared/pattern-shapes';
 import ReactMarkdown from 'react-markdown';
@@ -46,6 +48,18 @@ export function ProblemPanel({
   // content-based rather than a prompt fix or a markdown edit.
   const examples = unshownExamples(problem.prompt, problem.examples);
   const shape = patternForTopic(problem.topic);
+  const [minHeap, setMinHeap] = useState(false);
+  const heapish = problem.language === 'javascript' && (problem.topic === 'heap' || /\b(heap|priority queue)\b/i.test(problem.prompt));
+  useEffect(() => {
+    if (!heapish) return;
+    let live = true;
+    getSettings()
+      .then((s) => live && setMinHeap(s.jsMinHeap === true))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [heapish]);
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -103,6 +117,10 @@ export function ProblemPanel({
         <article className="prose-cg">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{problem.prompt}</ReactMarkdown>
         </article>
+
+        {heapish && minHeap && (
+          <p className="text-xs text-muted-foreground">{MINHEAP_HINT}</p>
+        )}
 
         {examples.length > 0 && (
           <section className="space-y-3">

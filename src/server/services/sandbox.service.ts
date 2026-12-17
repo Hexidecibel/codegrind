@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
 import type { TestCase, TestResult, RunResult, RunPhase, Verdict } from '../../shared/types.js';
 import { LANGUAGE_META, type Language } from '../../shared/languages.js';
+import { withMinHeapPrelude } from '../../shared/js-prelude.js';
+import { minHeapEnabled } from './js-prelude.service.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -158,7 +160,7 @@ export async function runTests(opts: RunTestsOptions): Promise<RunResult> {
   const testsPath = path.join(SCRATCH_DIR, `${id}.tests.json`);
 
   try {
-    await fs.writeFile(solutionPath, userCode, 'utf8');
+    await fs.writeFile(solutionPath, language === 'javascript' ? withMinHeapPrelude(userCode, minHeapEnabled()) : userCode, 'utf8');
     await fs.writeFile(testsPath, JSON.stringify({ functionName, tests }), 'utf8');
 
     let stdout = '';

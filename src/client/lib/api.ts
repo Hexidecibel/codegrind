@@ -391,6 +391,7 @@ export function updateSettings(patch: {
   apiKey?: string;
   aiReviews?: boolean;
   envelopeFadeSteps?: boolean;
+  jsMinHeap?: boolean;
   /** Partial: only the named fields change (difficulties, patterns, includeReviews). */
   pickPrefs?: Partial<PickPrefs>;
 }): Promise<SettingsResponse> {
