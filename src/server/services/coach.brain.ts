@@ -535,6 +535,19 @@ export function grindGate(state: CoachState, topic: Topic): CoachStep | null {
 }
 
 /**
+ * "Just grind" learning step: the pattern's first track lesson, when the player
+ * has read NONE of that pattern's lessons yet (lesson first, then easies).
+ * Unlike grindGate this ignores attempts — a Learning pattern may have a few
+ * old attempts and still no lesson behind it.
+ */
+export function learnGate(state: CoachState, topic: Topic): CoachStep | null {
+  const c = ctx(state);
+  const slots = planTrackSlots(topic, state.outlines.get(topic), c.cachedIds);
+  if (!slots.length || slots.some((s) => c.readAt.has(s.id))) return null;
+  return preReadStep(topic, slots[0]);
+}
+
+/**
  * After a submit tagged `justTagged` in `topic`: the fix to offer, or null. It
  * fires when one of those tags has FIX_OFFER_SLIPS+ slips in the window (the
  * state's slips must include the attempt just submitted) and its fix has not

@@ -14,6 +14,7 @@
 // client that sends no body at all.
 
 import { describe as suite, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { DEFAULT_PICK_PREFS, allIn } from '../../shared/pick-prefs.js';
 import { Hono } from 'hono';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -130,6 +131,8 @@ beforeEach(() => {
   for (const table of ['attempts', 'skill_state', 'review_queue', 'problems', 'sessions', 'lesson_reads']) {
     db.db.prepare(`DELETE FROM ${table}`).run();
   }
+  // Nothing filtered: these tests are about ordering, not the pattern states.
+  db.setPickPrefs({ ...DEFAULT_PICK_PREFS, patterns: allIn('grinding') });
   bankProblem(A);
   bankProblem(B, 'hashing');
   db.createSession('javascript', SESSION, PLAN);
@@ -532,5 +535,61 @@ suite('POST /api/session/:id/next — readFirst is additive', () => {
     expect(ungated.json.why).toEqual(gated.json.why);
     expect(ungated.json.upNext).toEqual(gated.json.upNext);
     vi.useRealTimers();
+  });
+});
+
+// =============================================================================
+// "Just grind": a fixed, short session — 2 grind, 1 learn (when learning), a review.
+// =============================================================================
+suite('POST /api/session/start {mode: "just"}', () => {
+  async function startJust() {
+    const res = await app.request('/api/session/start', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'just' }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    return { status: res.status, json: (await res.json()) as any };
+  }
+  async function nextOf(id: string) {
+    const res = await app.request(`/api/session/${id}/next`, { method: 'POST' });
+    return (await res.json()) as any;
+  }
+
+  it('walks 1/N → N/N with progress, then returns the done summary; no planSession call', async () => {
+    vi.mocked(llm.planSession).mockClear();
+    db.setPickPrefs({ ...DEFAULT_PICK_PREFS, patterns: { ...DEFAULT_PICK_PREFS.patterns, graphs: 'learning' } });
+    setReview(A, ago(DAY), 1);
+
+    const first = await startJust();
+    expect(first.status).toBe(200);
+    expect(first.json.just).toEqual({ step: 1, total: 4, kind: 'grind', strict: true });
+    expect(first.json.plan.just.map((s: any) => s.kind)).toEqual(['grind', 'grind', 'learn', 'review']);
+    expect(first.json.why.difficulty).toBe('medium');
+    const id = first.json.sessionId;
+
+    const second = await nextOf(id);
+    expect(second.just).toMatchObject({ step: 2, kind: 'grind' });
+    expect(second.why.topic).not.toBe(first.json.why.topic);
+
+    const third = await nextOf(id);
+    expect(third.just).toMatchObject({ step: 3, kind: 'learn' });
+    expect(third.why).toMatchObject({ topic: 'graphs', difficulty: 'easy' });
+
+    const fourth = await nextOf(id);
+    expect(fourth.just).toMatchObject({ step: 4, kind: 'review' });
+    expect(fourth.problem.id).toBe(A);
+    expect(fourth.why.kind).toBe('review');
+
+    const done = await nextOf(id);
+    expect(done.done.items.map((i: any) => i.kind)).toEqual(['grind', 'grind', 'learn', 'review']);
+    expect(done.done).toHaveProperty('mock');
+    expect(vi.mocked(llm.planSession)).not.toHaveBeenCalled();
+  });
+
+  it('respects the filter: no review step when reviews are off', async () => {
+    db.setPickPrefs({ ...DEFAULT_PICK_PREFS, includeReviews: false });
+    setReview(A, ago(DAY), 1);
+    const first = await startJust();
+    expect(first.json.plan.just.map((s: any) => s.kind)).toEqual(['grind', 'grind']);
   });
 });
