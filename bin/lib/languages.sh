@@ -180,6 +180,35 @@ cg_selftest_image() {
     "${CG_IMAGE[$lang]}" "${cmd[@]}" --selftest
 }
 
+# --- hardened hosts -------------------------------------------------------
+# On a host hardened by cush-tools/bin/harden-sudo this account is not in the
+# `docker` group and plain `docker` is a shim that refuses. The only door to the
+# daemon is the root helper below, via `sudo -n`. Everything that used to ask
+# docker "is the image there / does it work" goes through cg_image_ok instead.
+CG_RUN_HELPER=/usr/local/sbin/hexi-codegrind-run
+cg_hardened() { [ -x "${CG_RUN_HELPER}" ]; }
+
+# True if the runner image for $1 exists AND works. On a hardened host this runs
+# a deliberately empty submission through the helper: an image that runs its
+# harness answers with a JSON blob carrying a "phase" key (an error blob, since
+# there is no solution), while a missing image or broken harness does not. That
+# proves more than `docker image inspect` and needs no docker access. Elsewhere
+# it is `docker image inspect` plus the image's own --selftest gate.
+cg_image_ok() {
+  local lang="$1"
+  if cg_hardened; then
+    local d out rc=1
+    d="$(mktemp -d)" || return 1
+    : > "${d}/solution"
+    printf '%s' '{"functionName":"f","tests":[{"name":"probe","args":[],"expected":1}]}' > "${d}/tests.json"
+    if out="$(sudo -n "${CG_RUN_HELPER}" "$lang" "${d}/solution" "${d}/tests.json" 2>/dev/null)" &&
+       grep -q '"phase"' <<< "${out}"; then rc=0; fi
+    rm -rf "${d}"
+    return "${rc}"
+  fi
+  docker image inspect "${CG_IMAGE[$lang]}" >/dev/null 2>&1 && cg_selftest_image "$lang" >/dev/null 2>&1
+}
+
 # True if $1 appears in CG_LANGUAGES.
 cg_is_language() {
   local want="$1" l

@@ -62,19 +62,38 @@ source "$REPO/bin/lib/languages.sh"
 # own gate, run with the production sandbox flags, or it is rebuilt. Costs about
 # a second per language.
 missing=()
-while read -r lang; do
-  if ! docker image inspect "${CG_IMAGE[$lang]}" >/dev/null 2>&1; then
-    echo "    ${CG_IMAGE[$lang]} missing"
-    missing+=("$lang")
-  elif cg_selftest_image "$lang" >/dev/null 2>&1; then
-    echo "    ${CG_IMAGE[$lang]} present, gate passes"
-  else
-    echo "    ${CG_IMAGE[$lang]} present but FAILS its gate — rebuilding"
-    missing+=("$lang")
+if cg_hardened; then
+  # Hardened host: no docker access, so presence AND health are proved by one
+  # empty submission through the root helper (see cg_image_ok). Rebuilding needs
+  # the docker daemon, which only root has here.
+  echo "    hardened host: probing runners via ${CG_RUN_HELPER}"
+  while read -r lang; do
+    if cg_image_ok "$lang"; then
+      echo "    ${CG_IMAGE[$lang]} present, probe passes"
+    else
+      echo "    ${CG_IMAGE[$lang]} MISSING or FAILING its probe" >&2
+      missing+=("$lang")
+    fi
+  done < <(cg_buildable_languages "$REPO")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "    cannot rebuild without docker access; as root run: bin/build-runner-image ${missing[*]}" >&2
+    exit 1
   fi
-done < <(cg_buildable_languages "$REPO")
-if [[ ${#missing[@]} -gt 0 ]]; then
-  "$REPO/bin/build-runner-image" "${missing[@]}"
+else
+  while read -r lang; do
+    if ! docker image inspect "${CG_IMAGE[$lang]}" >/dev/null 2>&1; then
+      echo "    ${CG_IMAGE[$lang]} missing"
+      missing+=("$lang")
+    elif cg_selftest_image "$lang" >/dev/null 2>&1; then
+      echo "    ${CG_IMAGE[$lang]} present, gate passes"
+    else
+      echo "    ${CG_IMAGE[$lang]} present but FAILS its gate — rebuilding"
+      missing+=("$lang")
+    fi
+  done < <(cg_buildable_languages "$REPO")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    "$REPO/bin/build-runner-image" "${missing[@]}"
+  fi
 fi
 
 echo "==> Ensuring systemd units + the runner reaper timer"

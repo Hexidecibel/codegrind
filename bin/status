@@ -47,7 +47,9 @@ curl -sS -o /dev/null -w 'health: %{http_code}\n' "http://127.0.0.1:${PORT}/api/
 # shellcheck source=lib/languages.sh
 source "${REPO_DIR}/bin/lib/languages.sh"
 while read -r lang; do
-  if docker image inspect "${CG_IMAGE[$lang]}" >/dev/null 2>&1; then
+  if cg_hardened && cg_image_ok "${lang}"; then
+    echo "runner ${lang}: ${CG_IMAGE[$lang]} (probe via helper)"
+  elif ! cg_hardened && docker image inspect "${CG_IMAGE[$lang]}" >/dev/null 2>&1; then
     echo "runner ${lang}: ${CG_IMAGE[$lang]}"
   else
     echo "runner ${lang}: MISSING — run bin/build-runner-image ${lang}"
@@ -61,6 +63,11 @@ if systemctl list-unit-files codegrind-reap.timer >/dev/null 2>&1 &&
    systemctl cat codegrind-reap.timer >/dev/null 2>&1; then
   printf 'reap timer: %s\n' "$(systemctl is-active codegrind-reap.timer 2>/dev/null || echo unknown)"
 fi
-running="$(docker ps -q --filter "label=${CG_LABEL}" | wc -l)"
+if cg_hardened; then
+  # Runner containers are named codegrind-run-* by the helper.
+  running="$(sudo -n /usr/local/sbin/hexi-docker-ps 2>/dev/null | grep -c '^codegrind-run-' || true)"
+else
+  running="$(docker ps -q --filter "label=${CG_LABEL}" | wc -l)"
+fi
 [ "${running}" -gt 0 ] && echo "runner containers in flight: ${running}"
 exit 0
