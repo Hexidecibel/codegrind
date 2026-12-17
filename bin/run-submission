@@ -16,13 +16,20 @@
 # on timeout/failure this script still exits 0-or-nonzero with whatever the
 # container produced — the Node caller (sandbox.service.ts) handles both.
 #
-# THE INVOKING USER MUST REACH THE DOCKER DAEMON WITHOUT SUDO. Nothing here
-# prefixes `sudo`, and nothing can: the normal caller is sandbox.service.ts,
-# which spawns this script from the server process with no TTY, so a password
-# prompt has no one to answer it — the submission would hang until the outer
-# 45s timeout and report as a sandbox failure. Add the account the server runs
-# as to the `docker` group (bin/setup checks this and says so) rather than
-# wrapping the call.
+# HOW THIS REACHES DOCKER. On a host hardened by cush-tools/bin/harden-sudo the
+# server's account is NOT in the `docker` group (docker group = root). There,
+# the root helper /usr/local/sbin/hexi-codegrind-run does the run: this script
+# hands it the language and the two file paths via `sudo -n` (a NOPASSWD rule
+# for exactly that helper; -n so a missing rule fails at once instead of
+# waiting for a password nobody can type: the caller is sandbox.service.ts,
+# with no TTY). The helper reads both files AS THE CALLER, so it cannot be used
+# to read anything this account cannot, and it carries its own copy of the
+# language table below (cush-tools/bin/harden-check diffs the two: change a
+# language here, update the helper too).
+#
+# Without the helper (a dev box, or before hardening), the docker run below is
+# used as-is and the invoking user must be in the `docker` group (bin/setup
+# checks this and says so).
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,6 +43,22 @@ SOLUTION_SRC="${2:?usage: run-submission <language> <solution-file> <tests.json>
 TESTS_SRC="${3:?usage: run-submission <language> <solution-file> <tests.json>}"
 
 cg_require_language "${LANGUAGE}"
+
+CG_HELPER=/usr/local/sbin/hexi-codegrind-run
+if [ -x "${CG_HELPER}" ]; then
+  abspath() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "${PWD}" "$1" ;; esac; }
+  set +e
+  sudo -n "${CG_HELPER}" "${LANGUAGE}" "$(abspath "${SOLUTION_SRC}")" "$(abspath "${TESTS_SRC}")"
+  EXIT=$?
+  set -e
+  # A refused sudo (rule missing) looks like any failed run to the caller, so
+  # say it where someone will look.
+  if [ "${EXIT}" -ne 0 ] && ! sudo -n -l "${CG_HELPER}" >/dev/null 2>&1; then
+    echo "run-submission: sudo -n ${CG_HELPER} is not permitted (sudoers.d/hexi-narrow missing?)" >&2
+    logger -t codegrind -p user.err "run-submission: sudo -n ${CG_HELPER} not permitted; every submission fails" || true
+  fi
+  exit "${EXIT}"
+fi
 
 IMAGE="${CG_IMAGE[$LANGUAGE]}"
 SRCNAME="${CG_SRCNAME[$LANGUAGE]}"

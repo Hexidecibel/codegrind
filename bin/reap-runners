@@ -55,6 +55,23 @@ SCRATCH_DIR="$(cg_scratch_dir "${REPO_DIR}/data")"
 now="$(date +%s)"
 reaped=0
 
+# Containers. On a host hardened by cush-tools/bin/harden-sudo this account is
+# not in the `docker` group; the root helper does the container half (same
+# label, plus the codegrind-run- name prefix, same age rule). Scratch below
+# stays here: it is this account's own files.
+REAP_HELPER=/usr/local/sbin/hexi-reap-runners
+if [ -x "${REAP_HELPER}" ]; then
+  helper_args=(--max-age "${MAX_AGE}")
+  [ "${DRY_RUN}" -eq 0 ] || helper_args+=(--dry-run)
+  if ! out="$(sudo -n "${REAP_HELPER}" "${helper_args[@]}" 2>&1)"; then
+    echo "reap-runners: ${REAP_HELPER} failed: ${out}" >&2
+    logger -t codegrind -p user.err "reap-runners: ${REAP_HELPER} failed: ${out}" || true
+    exit 1
+  fi
+  printf '%s\n' "${out}" | grep -E '^(reaped|would reap) ' || true
+  reaped=$(( reaped + $(printf '%s\n' "${out}" | grep -cE '^(reaped|would reap) ' || true) ))
+else
+
 # StartedAt is RFC3339; `date -d` parses it. Containers that vanish between the
 # listing and the inspect are simply skipped.
 while read -r id; do
@@ -72,6 +89,7 @@ while read -r id; do
   fi
   reaped=$(( reaped + 1 ))
 done < <(docker ps -q --filter "label=${CG_LABEL}")
+fi
 
 # Scratch left behind by a run whose EXIT trap never fired: the `run.XXXXXXXX`
 # directory bin/run-submission mounts, and the solution/tests pair
