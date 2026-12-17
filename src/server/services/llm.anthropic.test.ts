@@ -162,3 +162,126 @@ describe('a missing tool call', () => {
     expect(err.meta.usage.cachedInputTokens).toBe(3);
   });
 });
+
+// =============================================================================
+// Sonnet 5.5 and the other models that reject forced tool use (2026-12)
+// =============================================================================
+// Sonnet 5.5 answers `tool_choice: {type:'tool'|'any'}` and
+// `thinking: {type:'disabled'}` with a 400. The adapter translates: an exact
+// schema goes as structured outputs (`output_config.format`), any other tool
+// as `tool_choice: auto` plus a steering line, and "thinking off" as
+// `between_tools` on Sonnet 5.5 and as no thinking field on the others.
+// Real socket again: the body is captured exactly as the SDK serialized it.
+describe('models that reject forced tool use', () => {
+  let server: Server;
+  let baseURL = '';
+  const bodies: Record<string, unknown>[] = [];
+  let reply: { stop: string; content: unknown[] } = { stop: 'end_turn', content: [] };
+
+  const EXACT: ToolSpec = { ...TOOL, exactSchema: true };
+
+  beforeAll(async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-test-not-used-the-answer-is-canned';
+    server = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = JSON.parse(raw) as Record<string, unknown>;
+        bodies.push(body);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            id: 'msg_test',
+            type: 'message',
+            role: 'assistant',
+            model: body.model,
+            stop_reason: reply.stop,
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: reply.content,
+          })
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const call = async (model: string, over: Partial<StructuredRequest> = {}) => {
+    bodies.length = 0;
+    const client = createAnthropicClient(model, { baseURL });
+    const out = await client.structured(request({ timeoutMs: 10_000, ...over })).catch((e: unknown) => e);
+    return { out, body: bodies[0] };
+  };
+
+  it('sends an exact schema as structured outputs, never a forced tool, and parses the JSON text', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: '{"thing":"a <parameter> is just text here"}' }] };
+    const { out, body } = await call('claude-sonnet-5-5', { tool: EXACT });
+    expect(body.output_config).toEqual({ format: { type: 'json_schema', schema: EXACT.schema } });
+    expect(body.tools).toBeUndefined();
+    expect(body.tool_choice).toBeUndefined();
+    expect(body.thinking).toEqual({ type: 'between_tools' });
+    expect((out as { input: unknown }).input).toEqual({ thing: 'a <parameter> is just text here' });
+  });
+
+  it('offers a non-exact tool with tool_choice auto and a steering line', async () => {
+    reply = { stop: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'emit_thing', input: { thing: 'x' } }] };
+    const { out, body } = await call('claude-sonnet-5-5');
+    expect(body.tool_choice).toEqual({ type: 'auto' });
+    expect(body.output_config).toBeUndefined();
+    expect(JSON.stringify(body.system)).toContain('Answer by calling the emit_thing tool exactly once.');
+    expect((out as { input: unknown }).input).toEqual({ thing: 'x' });
+  });
+
+  it('still fails semantically when auto tool choice answered in prose', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: 'Sure! Here is a thing.' }] };
+    const { out } = await call('claude-sonnet-5-5');
+    expect(out).toBeInstanceOf(LlmToolCallError);
+  });
+
+  it('omits thinking for "off" on the other no-forced-tool models', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: '{"thing":"y"}' }] };
+    const { body } = await call('claude-opus-5-5', { tool: EXACT });
+    expect(body.thinking).toBeUndefined();
+    expect(body.output_config).toBeDefined();
+  });
+
+  it('keeps adaptive thinking as asked', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: '{"thing":"y"}' }] };
+    const { body } = await call('claude-sonnet-5-5', { tool: EXACT, thinking: 'adaptive' });
+    expect(body.thinking).toEqual({ type: 'adaptive' });
+  });
+
+  it('returns a truncated JSON reply as stop max_tokens, the way a truncated tool call is', async () => {
+    reply = { stop: 'max_tokens', content: [{ type: 'text', text: '{"thing":"cut sh' }] };
+    const { out } = await call('claude-sonnet-5-5', { tool: EXACT });
+    expect((out as { meta: { stop: string } }).meta.stop).toBe('max_tokens');
+  });
+
+  it('throws LlmToolCallError on unparseable JSON that was not truncated', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: 'not json' }] };
+    const { out } = await call('claude-sonnet-5-5', { tool: EXACT });
+    expect(out).toBeInstanceOf(LlmToolCallError);
+    expect((out as Error).message).toContain('no parseable JSON for emit_thing');
+  });
+
+  it('leaves Sonnet 5 exactly as before: forced, strict tool and thinking disabled', async () => {
+    reply = { stop: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'emit_thing', input: { thing: 'x' } }] };
+    const { body } = await call('claude-sonnet-5', { tool: EXACT });
+    expect(body.tool_choice).toEqual({ type: 'tool', name: 'emit_thing' });
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.output_config).toBeUndefined();
+    expect(JSON.stringify(body.system)).not.toContain('Answer by calling');
+  });
+
+  it('uses structured outputs on Sonnet 5 too when the caller prefers JSON (the coach does)', async () => {
+    reply = { stop: 'end_turn', content: [{ type: 'text', text: '{"thing":"z"}' }] };
+    const { out, body } = await call('claude-sonnet-5', { tool: EXACT, preferJsonOutput: true });
+    expect(body.output_config).toBeDefined();
+    expect(body.tools).toBeUndefined();
+    expect((out as { input: unknown }).input).toEqual({ thing: 'z' });
+  });
+});

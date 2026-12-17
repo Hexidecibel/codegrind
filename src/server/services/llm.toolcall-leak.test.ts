@@ -28,6 +28,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ProblemRecord, TestResult } from '../../shared/types.js';
 import { findLeakedToolCallFraming, LlmToolCallError, type ToolSpec } from './llm.types.js';
+import { fakeReply, schemaOf as bodySchemaOf } from './__fixtures__/fake-reply.js';
 
 // -----------------------------------------------------------------------------
 // The tools involved, as the app defines them. Named fields matter: the detector
@@ -280,18 +281,7 @@ const RESULTS: TestResult[] = [{ name: 'h1', passed: false, timeMs: 4 }];
 /** Answer the forced tool call with `input`, the way a real 200 would. */
 function answerWith(input: Record<string, unknown>) {
   mocks.create.mockReset();
-  mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-    model: 'claude-fixture',
-    stop_reason: 'tool_use',
-    usage: { input_tokens: 100, output_tokens: 200, cache_read_input_tokens: 0 },
-    content: [
-      {
-        type: 'tool_use',
-        name: (body.tool_choice as { name?: string } | undefined)?.name,
-        input,
-      },
-    ],
-  }));
+  mocks.create.mockImplementation(async (body: Record<string, unknown>) => fakeReply(body, input));
 }
 
 describe('coach() rejects the collapsed brief instead of rendering it', () => {
@@ -310,7 +300,7 @@ describe('coach() rejects the collapsed brief instead of rendering it', () => {
   });
 
   it('is a SEMANTIC failure — never retried at the transport layer, and the one ' +
-     'service-level retry changes the SCHEMA rather than repeating the request', async () => {
+     'service-level retry changes the SCHEMA and the MODEL rather than repeating the request', async () => {
     answerWith(LEAKED_COACHING);
     await expect(llm.coach(PROBLEM, 'function pairSum() {}', RESULTS)).rejects.toThrow();
     // Three attempts would be three paid calls re-sending a prompt that just
@@ -325,12 +315,24 @@ describe('coach() rejects the collapsed brief instead of rendering it', () => {
     // bullets it replaced. Here the fake answers the second call the same
     // broken way, so the failure still surfaces — the ladder has two rungs.
     expect(mocks.create).toHaveBeenCalledTimes(2);
-    const schemaOf = (i: number) =>
-      (mocks.create.mock.calls[i][0] as {
-        tools: { input_schema: { properties: { missed: { items: { type: string } } } } }[];
-      }).tools[0].input_schema.properties.missed.items.type;
-    expect(schemaOf(0)).toBe('object');
-    expect(schemaOf(1)).toBe('string');
+    const missedItemType = (i: number) =>
+      (bodySchemaOf(mocks.create.mock.calls[i][0]) as {
+        properties: { missed: { items: { type: string } } };
+      }).properties.missed.items.type;
+    expect(missedItemType(0)).toBe('object');
+    expect(missedItemType(1)).toBe('string');
+    // The retry goes to a DIFFERENT model: the same model leaks the same way
+    // on the same input, which is what the 2026-12 incident showed.
+    const modelOf = (i: number) => (mocks.create.mock.calls[i][0] as { model: string }).model;
+    expect(modelOf(1)).not.toBe(modelOf(0));
+    expect(modelOf(0)).toBe('claude-sonnet-5-5');
+    expect(modelOf(1)).toBe('claude-haiku-5-5');
+    // Both calls are structured outputs: no tool-call framing to leak.
+    for (const i of [0, 1]) {
+      const body = mocks.create.mock.calls[i][0] as { output_config?: unknown; tools?: unknown };
+      expect(body.output_config).toBeDefined();
+      expect(body.tools).toBeUndefined();
+    }
   });
 
   it('still returns the brief when the model answers properly', async () => {

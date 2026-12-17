@@ -83,7 +83,11 @@ import type {
 export { NO_API_KEY_MESSAGE } from './llm.anthropic.js';
 
 /** The default model per provider, for the roles that have one. */
-const ANTHROPIC_WORKHORSE_DEFAULT = 'claude-sonnet-5';
+// Sonnet 5.5 since 2026-12-17: same $2/$10 per MTok as Sonnet 5, cache reads
+// half price. It rejects forced `tool_choice` and `disabled` thinking;
+// llm.anthropic.ts translates both (structured outputs for exactSchema tools,
+// `auto` + steering for the rest, `between_tools` for thinking off).
+const ANTHROPIC_WORKHORSE_DEFAULT = 'claude-sonnet-5-5';
 const ANTHROPIC_TUTOR_DEFAULT = 'claude-opus-5';
 /**
  * The `small` role on Anthropic (Phase H, user-approved): the short forced-tool

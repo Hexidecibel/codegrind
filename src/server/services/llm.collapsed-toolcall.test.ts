@@ -45,6 +45,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ProblemRecord, TestResult } from '../../shared/types.js';
+import { fakeReply, schemaOf } from './__fixtures__/fake-reply.js';
 import {
   findLeakedToolCallFraming,
   findSchemaTypeViolation,
@@ -134,27 +135,17 @@ const RESULTS: TestResult[] = [
 function answerWith(...inputs: Record<string, unknown>[]) {
   mocks.create.mockReset();
   let n = 0;
-  mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-    model: 'claude-sonnet-5',
-    stop_reason: 'tool_use',
-    usage: { input_tokens: 1894, output_tokens: 1789, cache_read_input_tokens: 2202 },
-    content: [
-      {
-        type: 'tool_use',
-        name: (body.tool_choice as { name?: string } | undefined)?.name,
-        input: inputs[Math.min(n++, inputs.length - 1)],
-      },
-    ],
-  }));
+  mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+    fakeReply(body, inputs[Math.min(n++, inputs.length - 1)], { model: 'claude-sonnet-5', outputTokens: 1789 })
+  );
 }
 
 /** The emit_coaching ToolSpec as it is actually sent, recovered from a real call. */
 async function coachToolFor(attempt: 0 | 1): Promise<ToolSpec> {
-  const body = mocks.create.mock.calls[attempt][0] as {
-    tools: { name: string; description: string; input_schema: Record<string, unknown> }[];
-  };
-  const t = body.tools[0];
-  return { name: t.name, description: t.description, schema: t.input_schema as unknown as ToolSpec['schema'] };
+  // Coaching goes out as structured outputs, so the body carries the schema
+  // but no tool name or description. The detectors only read the schema.
+  const schema = schemaOf(mocks.create.mock.calls[attempt][0]);
+  return { name: 'emit_coaching', description: '', schema: schema as unknown as ToolSpec['schema'] };
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -294,18 +285,14 @@ describe('coach() end to end on the captured calls', () => {
 
   it('does not retry a TRUNCATED call — a smaller schema does not buy back a budget', async () => {
     mocks.create.mockReset();
-    mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-      model: 'claude-sonnet-5',
-      stop_reason: 'max_tokens',
-      usage: { input_tokens: 1894, output_tokens: 16000, cache_read_input_tokens: 0 },
-      content: [
-        {
-          type: 'tool_use',
-          name: (body.tool_choice as { name?: string } | undefined)?.name,
-          input: { approach: 'cut off here' },
-        },
-      ],
-    }));
+    mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+      fakeReply(body, { approach: 'cut off here' }, {
+        model: 'claude-sonnet-5',
+        stop: 'max_tokens',
+        outputTokens: 16000,
+        truncateJson: true,
+      })
+    );
     await expect(llm.coach(PROBLEM, USER_CODE, RESULTS)).rejects.toThrow(/max_tokens/);
     expect(mocks.create).toHaveBeenCalledTimes(1);
   });
@@ -313,30 +300,33 @@ describe('coach() end to end on the captured calls', () => {
 
 // =============================================================================
 describe('the request that goes out asks to be validated exactly', () => {
-  it('sets strict on the tool itself, alongside name/description/input_schema', async () => {
+  it('asks for structured outputs with the exact schema, not a tool call', async () => {
+    // Strict tool use guaranteed the shape but not the string contents: the
+    // model still wrote tool-call markup into patternRecognition. Structured
+    // outputs have no tool-call framing to leak, so coaching uses them.
     answerWith(CALL5.input);
     await llm.coach(PROBLEM, USER_CODE, RESULTS).catch(() => {});
     const body = mocks.create.mock.calls[0][0] as {
-      tools: { strict?: boolean; input_schema: Record<string, unknown> }[];
-      tool_choice: Record<string, unknown>;
+      output_config?: { format: { type: string; schema: Record<string, unknown> } };
+      tools?: unknown;
+      tool_choice?: unknown;
     };
-    expect(body.tools[0].strict).toBe(true);
-    // NOT on tool_choice, which is the plausible wrong place to put it.
-    expect(body.tool_choice).toEqual({ type: 'tool', name: 'emit_coaching' });
-    // Strict's two obligations on the schema.
-    expect(body.tools[0].input_schema.additionalProperties).toBe(false);
-    expect(body.tools[0].input_schema.required).toEqual(
-      Object.keys(body.tools[0].input_schema.properties as Record<string, unknown>)
-    );
+    expect(body.output_config?.format.type).toBe('json_schema');
+    expect(body.tools).toBeUndefined();
+    expect(body.tool_choice).toBeUndefined();
+    // The same two obligations strict had: closed objects, every field required.
+    const schema = body.output_config!.format.schema;
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.required).toEqual(Object.keys(schema.properties as Record<string, unknown>));
   });
 
   it('keeps quote/line/fix omittable IN EFFECT by typing them nullable', async () => {
     answerWith(CALL5.input);
     await llm.coach(PROBLEM, USER_CODE, RESULTS).catch(() => {});
     const item = (
-      (mocks.create.mock.calls[0][0] as {
-        tools: { input_schema: { properties: { missed: { items: Record<string, never> } } } }[];
-      }).tools[0].input_schema.properties.missed.items
+      (schemaOf(mocks.create.mock.calls[0][0]) as {
+        properties: { missed: { items: Record<string, never> } };
+      }).properties.missed.items
     ) as unknown as { properties: Record<string, { type: unknown }>; required: string[] };
     expect(item.required).toEqual(['note', 'quote', 'line', 'fix']);
     expect(item.properties.note.type).toBe('string');
@@ -363,18 +353,9 @@ describe('the request that goes out asks to be validated exactly', () => {
 
   it('does not put strict on the tools that did not ask for it', async () => {
     mocks.create.mockReset();
-    mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-      model: 'claude-sonnet-5',
-      stop_reason: 'tool_use',
-      usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0 },
-      content: [
-        {
-          type: 'tool_use',
-          name: (body.tool_choice as { name?: string } | undefined)?.name,
-          input: { text: 'Think about what sortedness buys you.' },
-        },
-      ],
-    }));
+    mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+      fakeReply(body, { text: 'Think about what sortedness buys you.' }, { model: 'claude-sonnet-5' })
+    );
     await llm.hint(PROBLEM, USER_CODE, 1);
     const tool = (mocks.create.mock.calls[0][0] as { tools: { strict?: boolean }[] }).tools[0];
     expect(tool.strict).toBeUndefined();

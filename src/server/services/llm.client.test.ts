@@ -70,7 +70,7 @@ async function routeUnder(env: Record<string, string>) {
 describe('the default: nothing configured', () => {
   it('is Anthropic, with the two models it has always used', async () => {
     const r = await routeUnder({});
-    expect(r.workhorse).toBe('anthropic:claude-sonnet-5');
+    expect(r.workhorse).toBe('anthropic:claude-sonnet-5-5');
     expect(r.tutor).toBe('anthropic:claude-opus-5');
   });
 
@@ -78,14 +78,14 @@ describe('the default: nothing configured', () => {
     const r = await routeUnder({});
     expect(r.small).toBe('anthropic:claude-haiku-5-5');
     expect(r.clientFor('small')).not.toBe(r.clientFor('workhorse'));
-    expect(r.describe).toBe('workhorse anthropic:claude-sonnet-5, small anthropic:claude-haiku-5-5, tutor anthropic:claude-opus-5');
+    expect(r.describe).toBe('workhorse anthropic:claude-sonnet-5-5, small anthropic:claude-haiku-5-5, tutor anthropic:claude-opus-5');
   });
 
   it('lets a deploy pin the small model, and ANTHROPIC_MODEL alone does not move it', async () => {
     expect((await routeUnder({ ANTHROPIC_SMALL_MODEL: 'claude-sonnet-5' })).small).toBe('anthropic:claude-sonnet-5');
-    expect((await routeUnder({ ANTHROPIC_MODEL: 'claude-sonnet-5-5' })).small).toBe('anthropic:claude-haiku-5-5');
+    expect((await routeUnder({ ANTHROPIC_MODEL: 'claude-sonnet-5' })).small).toBe('anthropic:claude-haiku-5-5');
     // Pinned to the workhorse's model, the two share one client again.
-    const same = await routeUnder({ ANTHROPIC_SMALL_MODEL: 'claude-sonnet-5' });
+    const same = await routeUnder({ ANTHROPIC_SMALL_MODEL: 'claude-sonnet-5-5' });
     expect(same.clientFor('small')).toBe(same.clientFor('workhorse'));
   });
 });
@@ -188,7 +188,7 @@ describe('mixed providers', () => {
       CODEGRIND_ENDPOINT: 'http://127.0.0.1:9600/v1',
       CODEGRIND_CHAT_MODEL: 'Qwen3-local-q8',
     });
-    expect(r.workhorse).toBe('anthropic:claude-sonnet-5');
+    expect(r.workhorse).toBe('anthropic:claude-sonnet-5-5');
     expect(r.tutor).toBe('openai-compatible:Qwen3-local-q8');
   });
 });

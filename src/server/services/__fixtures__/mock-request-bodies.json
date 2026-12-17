@@ -1,9 +1,9 @@
 {
   "interviewerTurn": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -15,11 +15,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "interviewer_turn",
-        "description": "Your next message in the interview, plus what the candidate’s last message showed.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -347,13 +346,8 @@
             "gaps",
             "say"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "interviewer_turn"
     },
     "messages": [
       {
@@ -408,7 +402,7 @@
     ]
   },
   "gradeMock": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -422,11 +416,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_mock_grade",
-        "description": "The grade for this mock interview.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -865,13 +858,8 @@
             "gaps",
             "summary"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_mock_grade"
     },
     "messages": [
       {
@@ -881,10 +869,10 @@
     ]
   },
   "behavioralInterviewerTurn": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -896,11 +884,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "interviewer_turn",
-        "description": "Your next message in the interview, plus what the candidate’s last message showed.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1091,13 +1078,8 @@
             "gaps",
             "say"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "interviewer_turn"
     },
     "messages": [
       {
@@ -1152,7 +1134,7 @@
     ]
   },
   "behavioralGradeMock": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -1166,11 +1148,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_mock_grade",
-        "description": "The grade for this mock interview.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1594,13 +1575,8 @@
             "gaps",
             "summary"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_mock_grade"
     },
     "messages": [
       {
@@ -1610,10 +1586,10 @@
     ]
   },
   "codingInterviewerTurn": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -1625,11 +1601,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "interviewer_turn",
-        "description": "Your next message in the interview, plus what the candidate’s last message showed.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1819,13 +1794,8 @@
             "gaps",
             "say"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "interviewer_turn"
     },
     "messages": [
       {
@@ -1880,7 +1850,7 @@
     ]
   },
   "codingGradeMock": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -1894,11 +1864,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_mock_grade",
-        "description": "The grade for this mock interview.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -2179,13 +2148,8 @@
             "gaps",
             "summary"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_mock_grade"
     },
     "messages": [
       {
@@ -2195,10 +2159,10 @@
     ]
   },
   "deepDiveInterviewerTurn": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -2210,11 +2174,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "interviewer_turn",
-        "description": "Your next message in the interview, plus what the candidate’s last message showed.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -2394,13 +2357,8 @@
             "gaps",
             "say"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "interviewer_turn"
     },
     "messages": [
       {
@@ -2455,7 +2413,7 @@
     ]
   },
   "deepDiveGradeMock": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -2469,11 +2427,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_mock_grade",
-        "description": "The grade for this mock interview.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -2780,13 +2737,8 @@
             "gaps",
             "summary"
           ]
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_mock_grade"
     },
     "messages": [
       {

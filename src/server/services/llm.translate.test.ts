@@ -60,8 +60,11 @@ describe('the request', () => {
 
     expect(mocks.create).toHaveBeenCalledTimes(1);
     const req = mocks.create.mock.calls[0][0];
-    expect(req.thinking).toEqual({ type: 'disabled' });
-    expect(req.tool_choice).toEqual({ type: 'tool', name: 'emit_translations' });
+    // Workhorse is Sonnet 5.5: "thinking off" is between_tools there, and a
+    // non-exact tool is offered with tool_choice auto (forced use is a 400).
+    expect(req.thinking).toEqual({ type: 'between_tools' });
+    expect(req.tool_choice).toEqual({ type: 'auto' });
+    expect(req.tools[0].name).toBe('emit_translations');
     // Both snippets and both ids in the single user message — this is the
     // batching the shared-corpus decision is paid for with.
     expect(req.messages[0].content).toContain('primer:arrays');

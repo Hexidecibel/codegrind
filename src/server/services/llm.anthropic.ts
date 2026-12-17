@@ -55,6 +55,42 @@ const THINKING: Record<ThinkingMode, Anthropic.ThinkingConfigParam> = {
 };
 
 // -----------------------------------------------------------------------------
+// Model traits: the 5.5 generation changed two request rules.
+// -----------------------------------------------------------------------------
+// 1. Forced `tool_choice` (`{type:'tool'}` / `{type:'any'}`) is a 400 on
+//    Sonnet 5.5, Opus 5.5, Fable 5.1/5.2 and Mythos 5.1/5.2. Sonnet 5, Opus 5
+//    and Haiku 5.5 still accept it. The documented replacements: structured
+//    outputs (`output_config.format`) when the forced call only existed to get
+//    JSON back, which is exactly what an exactSchema tool is, and otherwise
+//    `tool_choice: auto` plus a prompt that steers toward the tool, plus a
+//    check that the call happened (the "did not call" LlmToolCallError below).
+// 2. `thinking: {type:'disabled'}` is a 400 on those same models. Sonnet 5.5
+//    turns thinking off with `{type:'between_tools'}`, which no other model
+//    accepts. The others cannot turn it off at all, so the field is omitted
+//    (adaptive is their default).
+// The ids are matched with an optional dated suffix, e.g. `-20261101`.
+const NO_FORCED_TOOL_CHOICE = /^claude-(sonnet-5-5|opus-5-5|fable-5-[12]|mythos-5-[12])(-\d{8})?$/;
+const BETWEEN_TOOLS_FOR_OFF = /^claude-sonnet-5-5(-\d{8})?$/;
+
+/** True for models that 400 on forced `tool_choice` and on `disabled` thinking. */
+export function rejectsForcedToolChoice(model: string): boolean {
+  return NO_FORCED_TOOL_CHOICE.test(model);
+}
+
+/**
+ * The `thinking` value for this model, or undefined to leave the key out.
+ * Typed loosely because the SDK's union does not list `between_tools` yet.
+ */
+function thinkingFor(model: string, mode: ThinkingMode): Anthropic.ThinkingConfigParam | undefined {
+  if (mode === 'off' && rejectsForcedToolChoice(model)) {
+    return BETWEEN_TOOLS_FOR_OFF.test(model)
+      ? ({ type: 'between_tools' } as unknown as Anthropic.ThinkingConfigParam)
+      : undefined;
+  }
+  return THINKING[mode];
+}
+
+// -----------------------------------------------------------------------------
 // Retry policy — TRANSPORT ONLY.
 // -----------------------------------------------------------------------------
 // Three attempts, `2000ms * attempt` between them, on the failures that are
@@ -184,6 +220,17 @@ function conversationMessages(
 export function createAnthropicClient(model: string, seam?: AnthropicSeam): LlmClient {
   const endpoint = seam?.baseURL ?? process.env.ANTHROPIC_BASE_URL ?? DEFAULT_BASE_URL;
 
+  /**
+   * Whether this structured call goes out as structured outputs (plain JSON
+   * answer) rather than as a tool call. Only exactSchema tools qualify: their
+   * schemas already meet the structured-outputs rules, since `strict: true`
+   * uses the same rules.
+   */
+  function usesJsonOutput(req: StructuredRequest | TextRequest): boolean {
+    if (!('tool' in req) || !req.tool.exactSchema) return false;
+    return req.preferJsonOutput === true || rejectsForcedToolChoice(model);
+  }
+
   /** The request body, in the one key order the prompt cache understands. */
   function buildBody(
     req: StructuredRequest | TextRequest
@@ -193,34 +240,54 @@ export function createAnthropicClient(model: string, seam?: AnthropicSeam): LlmC
     // longer-TTL entries must precede shorter ones, so a 5-minute system marker
     // ahead of a 1-hour message marker would be rejected.
     const ttl = req.cacheConversation === 'long' ? ('1h' as const) : undefined;
+    const thinking = thinkingFor(model, req.thinking ?? 'off');
+    const jsonOutput = usesJsonOutput(req);
+    // A model that cannot be forced gets `auto` and a sentence telling it which
+    // tool to use. Appended only on those models, so every other body keeps its
+    // exact bytes (llm.golden.test.ts).
+    const steer = tool && !jsonOutput && rejectsForcedToolChoice(model);
+    const system = steer
+      ? `${req.system}\n\nAnswer by calling the ${tool.name} tool exactly once.`
+      : req.system;
     return {
       model,
       max_tokens: req.maxTokens,
-      thinking: THINKING[req.thinking ?? 'off'],
+      ...(thinking ? { thinking } : {}),
       // The caller hands over a plain string; the ephemeral wrapper is this
       // adapter's business and is applied unconditionally.
-      system: [{ type: 'text', text: req.system, cache_control: marker(ttl) }],
-      ...(tool
+      system: [{ type: 'text', text: system, cache_control: marker(ttl) }],
+      ...(tool && jsonOutput
         ? {
-            tools: [
-              {
-                name: tool.name,
-                description: tool.description,
-                input_schema: tool.schema as unknown as Anthropic.Tool.InputSchema,
-                // `ToolSpec.exactSchema` spelled the way Anthropic spells it.
-                // GA — no beta header — and it is the direct cure for a model
-                // that breaks out of JSON partway through a forced tool call:
-                // with it set, `tool_use.input` is guaranteed to validate
-                // against the schema, so the "rest of the fields serialized
-                // into the last string" shape cannot come back at all. Emitted
-                // only when asked for, because it moves the cached prefix of
-                // every call that carries it.
-                ...(tool.exactSchema ? { strict: true } : {}),
+            // Structured outputs: the answer is the JSON document itself.
+            // There is no tool call, so there is no tool-call markup for the
+            // model to write into a string field.
+            output_config: {
+              format: {
+                type: 'json_schema' as const,
+                schema: tool.schema as unknown as Record<string, unknown>,
               },
-            ],
-            tool_choice: { type: 'tool' as const, name: tool.name },
+            },
           }
-        : {}),
+        : tool
+          ? {
+              tools: [
+                {
+                  name: tool.name,
+                  description: tool.description,
+                  input_schema: tool.schema as unknown as Anthropic.Tool.InputSchema,
+                  // `ToolSpec.exactSchema` spelled the way Anthropic spells it.
+                  // GA, no beta header. With it set, `tool_use.input` is
+                  // guaranteed to validate against the schema. Emitted only
+                  // when asked for, because it moves the cached prefix of every
+                  // call that carries it.
+                  ...(tool.exactSchema ? { strict: true } : {}),
+                },
+              ],
+              tool_choice: steer
+                ? ({ type: 'auto' } as const)
+                : { type: 'tool' as const, name: tool.name },
+            }
+          : {}),
       messages: req.cacheConversation
         ? conversationMessages(req.messages, ttl)
         : req.messages,
@@ -305,6 +372,46 @@ export function createAnthropicClient(model: string, seam?: AnthropicSeam): LlmC
       const res = await send(req, buildBody(req));
       const meta = metaOf(res, model, startedAt);
       assertNotRefused(res, meta);
+
+      if (usesJsonOutput(req)) {
+        // Structured outputs: the JSON is the text of the reply. Thinking
+        // blocks may come first, so take the text blocks only.
+        const raw = (res.content ?? [])
+          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+          .map((b) => b.text)
+          .join('')
+          .trim();
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          // Cut off at max_tokens: answer the way the tool path does, with a
+          // (here empty) partial input and meta.stop === 'max_tokens', so every
+          // caller's own truncation check fires with its own message, as it
+          // does for a truncated tool call.
+          if (meta.stop === 'max_tokens') return { input: {}, meta };
+          // Structured outputs only fail to parse when the reply was cut off
+          // (stop: max_tokens) or something else went wrong upstream. Either
+          // way it is semantic, not transport, so it is terminal here.
+          throw new LlmToolCallError(
+            `${model} returned no parseable JSON for ${req.tool.name} (stop_reason: ${
+              meta.stop ?? 'none'
+            }, ${raw.length} chars).`,
+            meta,
+            false
+          );
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new LlmToolCallError(
+            `${model} returned JSON for ${req.tool.name} that is not an object (stop_reason: ${
+              meta.stop ?? 'none'
+            }).`,
+            meta,
+            false
+          );
+        }
+        return { input: parsed as Record<string, unknown>, meta };
+      }
 
       const call = res.content?.find(
         (block): block is Anthropic.ToolUseBlock =>

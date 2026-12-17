@@ -178,7 +178,7 @@ describe('GET /api/providers', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.workhorse.provider).toBe('anthropic');
-    expect(body.workhorse.model).toBe('claude-sonnet-5');
+    expect(body.workhorse.model).toBe('claude-sonnet-5-5');
     expect(body.tutor.model).toBe('claude-opus-5');
     expect(body.needsAnthropicKey).toBe(true);
     expect(body.envLocked).toBe(false);
@@ -374,7 +374,7 @@ describe('switching back to Claude', () => {
     const body = await res.json();
     expect(body.llm.workhorse.provider).toBe('anthropic');
     // The stored local model must not survive as the model for Anthropic.
-    expect(body.llm.workhorse.model).toBe('claude-sonnet-5');
+    expect(body.llm.workhorse.model).toBe('claude-sonnet-5-5');
     expect(body.check).toBeNull();
   });
 });

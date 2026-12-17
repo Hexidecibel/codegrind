@@ -22,6 +22,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ProblemRecord, TestResult } from '../../shared/types.js';
+import { fakeReply } from './__fixtures__/fake-reply.js';
 
 const mocks = vi.hoisted(() => ({ create: vi.fn() }));
 
@@ -93,18 +94,9 @@ const REST = {
 /** Answer the forced tool call with this `missed`, the way a real 200 would. */
 async function coachWith(missed: unknown) {
   mocks.create.mockReset();
-  mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-    model: 'claude-fixture',
-    stop_reason: 'tool_use',
-    usage: { input_tokens: 100, output_tokens: 200, cache_read_input_tokens: 0 },
-    content: [
-      {
-        type: 'tool_use',
-        name: (body.tool_choice as { name?: string } | undefined)?.name,
-        input: { ...REST, missed },
-      },
-    ],
-  }));
+  mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+    fakeReply(body, { ...REST, missed })
+  );
   return llm.coach(PROBLEM, USER_CODE, RESULTS);
 }
 
@@ -361,19 +353,14 @@ describe('a truncated tool call', () => {
   /** Same 200 shape as `coachWith`, but stopped for length rather than tool_use. */
   async function coachTruncated() {
     mocks.create.mockReset();
-    mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-      model: 'claude-fixture',
-      stop_reason: 'max_tokens',
-      usage: { input_tokens: 100, output_tokens: 16000, cache_read_input_tokens: 0 },
-      content: [
-        {
-          type: 'tool_use',
-          name: (body.tool_choice as { name?: string } | undefined)?.name,
-          // What the wire actually carries: the fields it got to, and no others.
-          input: { approach: REST.approach, pattern: REST.pattern },
-        },
-      ],
-    }));
+    mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+      // What the wire actually carries: the fields it got to, cut off mid-JSON.
+      fakeReply(body, { approach: REST.approach, pattern: REST.pattern }, {
+        stop: 'max_tokens',
+        truncateJson: true,
+        outputTokens: 16000,
+      })
+    );
     return llm.coach(PROBLEM, USER_CODE, RESULTS);
   }
 
@@ -401,18 +388,9 @@ describe('a truncated tool call', () => {
 describe('mistake tags', () => {
   async function coachWithTags(mistakeTags: unknown) {
     mocks.create.mockReset();
-    mocks.create.mockImplementation(async (body: Record<string, unknown>) => ({
-      model: 'claude-fixture',
-      stop_reason: 'tool_use',
-      usage: { input_tokens: 100, output_tokens: 200, cache_read_input_tokens: 0 },
-      content: [
-        {
-          type: 'tool_use',
-          name: (body.tool_choice as { name?: string } | undefined)?.name,
-          input: { ...REST, missed: [], mistakeTags },
-        },
-      ],
-    }));
+    mocks.create.mockImplementation(async (body: Record<string, unknown>) =>
+      fakeReply(body, { ...REST, missed: [], mistakeTags })
+    );
     return llm.coach(PROBLEM, USER_CODE, RESULTS);
   }
 

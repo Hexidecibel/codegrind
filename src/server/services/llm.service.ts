@@ -981,37 +981,65 @@ ${summarizeResults(results)}${predictionBlock}${renderCarryBlock(carry ?? [])}`;
    * One attempt, with the truncation check that has to happen while the stop
    * reason is still visible.
    */
-  const ask = async (tool: ToolSpec): Promise<Record<string, unknown>> => {
-    const call = await structured({
-      // Teaching call, but it fires on EVERY submit — so it stays on the
-      // workhorse role and pays for thinking rather than for the bigger model.
-      // (askFollowup fires only when the candidate actually asks, which is why
-      // that one is the `tutor` role.) If coaching quality disappoints, switching
-      // this to `tutor` is the whole change.
-      role: 'workhorse',
-      // 2500 was sized for a thinking-off model. With adaptive thinking the
-      // budget covers thinking + the brief, so a tight cap truncates the tool
-      // call mid-JSON and the whole brief is lost.
-      //
-      // 8000 -> 10000 when `missed` grew from strings to objects carrying a
-      // quote and a replacement snippet: the same eight bullets now cost several
-      // lines of the candidate's code each.
-      //
-      // 10000 -> 16000 after a live truncation on a binary-search submit: the
-      // brief arrived with `approach` and `pattern` filled and everything after
-      // them empty. That also corrects the sentence that used to sit here — a
-      // tool call cut mid-JSON does NOT lose the whole brief. The API returns the
-      // PARTIAL input, so every field the model had not reached yet quietly takes
-      // its default (`missed: []`, blank patternRecognition, complexity
-      // unknown/unknown) and a gutted brief renders exactly like a complete one.
-      // That is worse than losing it, and it is why the check below is not
-      // optional. 16000 is generateProblem's already-proven budget.
-      maxTokens: 16000,
-      thinking: 'adaptive',
-      system: COACH_SYSTEM_BY_LANGUAGE[problem.language],
-      tool,
-      messages: [{ role: 'user', content: userMessage }],
-    });
+  const ask = async (tool: ToolSpec, onSmall = false): Promise<Record<string, unknown>> => {
+    const truncated = (meta: CallMeta) =>
+      new Error(
+        `Coaching truncated at max_tokens (${problem.title}) after ` +
+          `${meta.usage.outputTokens} output tokens — the brief would have ` +
+          `rendered with empty fields rather than absent ones.`,
+      );
+    let call: Awaited<ReturnType<typeof structured>>;
+    try {
+      call = await structured({
+        // Teaching call, but it fires on EVERY submit — so it stays on the
+        // workhorse role and pays for thinking rather than for the bigger model.
+        // (askFollowup fires only when the candidate actually asks, which is why
+        // that one is the `tutor` role.) If coaching quality disappoints, switching
+        // this to `tutor` is the whole change.
+        //
+        // `small` only on the one structural retry below, which also gets the
+        // workhorse's wall-clock budget: the small role's 60s default was sized
+        // for thinking-off calls, not for a 16000-token adaptive brief.
+        ...(onSmall
+          ? { role: 'small' as const, timeoutMs: 180_000 }
+          : { role: 'workhorse' as const }),
+        // 2500 was sized for a thinking-off model. With adaptive thinking the
+        // budget covers thinking + the brief, so a tight cap truncates the tool
+        // call mid-JSON and the whole brief is lost.
+        //
+        // 8000 -> 10000 when `missed` grew from strings to objects carrying a
+        // quote and a replacement snippet: the same eight bullets now cost several
+        // lines of the candidate's code each.
+        //
+        // 10000 -> 16000 after a live truncation on a binary-search submit: the
+        // brief arrived with `approach` and `pattern` filled and everything after
+        // them empty. That also corrects the sentence that used to sit here — a
+        // tool call cut mid-JSON does NOT lose the whole brief. The API returns the
+        // PARTIAL input, so every field the model had not reached yet quietly takes
+        // its default (`missed: []`, blank patternRecognition, complexity
+        // unknown/unknown) and a gutted brief renders exactly like a complete one.
+        // That is worse than losing it, and it is why the check below is not
+        // optional. 16000 is generateProblem's already-proven budget.
+        maxTokens: 16000,
+        thinking: 'adaptive',
+        system: COACH_SYSTEM_BY_LANGUAGE[problem.language],
+        tool,
+        // Structured outputs rather than a tool call. Strict tool use already
+        // guaranteed the SHAPE, but not the contents of a string: Sonnet 5 kept
+        // writing its own tool-call markup (`<parameter name="complexity">`)
+        // into `patternRecognition`, the leak guard rejected the brief, and the
+        // player saw "coaching is temporarily unavailable". With the answer
+        // being a plain JSON document there is no tool-call framing to leak.
+        preferJsonOutput: true,
+        messages: [{ role: 'user', content: userMessage }],
+      });
+    } catch (err) {
+      // Belt and braces: the Anthropic adapter returns a JSON reply cut off at
+      // max_tokens with meta.stop set (handled below), but any adapter that
+      // surfaces it as LlmToolCallError still gets the honest truncation error.
+      if (err instanceof LlmToolCallError && err.meta.stop === 'max_tokens') throw truncated(err.meta);
+      throw err;
+    }
     // Catch truncation HERE, the only point where the stop reason is still
     // visible — once parsed, a truncated brief is indistinguishable from a terse
     // one. generateProblem has guarded this since its own incident (`truncated`
@@ -1019,30 +1047,27 @@ ${summarizeResults(results)}${predictionBlock}${renderCarryBlock(carry ?? [])}`;
     // submit.ts turns this throw into "coaching is temporarily unavailable",
     // which is honest. Complexity "unknown / unknown" beside an empty "what you
     // missed" is not.
-    if (call.meta.stop === 'max_tokens') {
-      throw new Error(
-        `Coaching truncated at max_tokens (${problem.title}) after ` +
-          `${call.meta.usage.outputTokens} output tokens — the brief would have ` +
-          `rendered with empty fields rather than absent ones.`,
-      );
-    }
+    if (call.meta.stop === 'max_tokens') throw truncated(call.meta);
     return call.input;
   };
 
-  // ONE RETRY, WITH A SIMPLER SHAPE — and it is deliberately not a retry of the
-  // same request. `LlmToolCallError` out of `structured()` means the answer was
-  // structurally broken: the tool call collapsed into one of its own strings, or
-  // a field the schema declares as a container arrived as a string, or no tool
-  // call came back at all. Re-sending the identical body would re-send the
-  // identical schema, which is the thing that failed. So the second attempt
-  // drops the nesting: `missed` becomes a plain array of strings, the shape that
-  // measured clean on the same submission, and the brief comes back without
-  // anchors instead of not at all.
+  // ONE RETRY, ON A DIFFERENT MODEL, WITH A SIMPLER SHAPE. `LlmToolCallError`
+  // out of `structured()` means the answer was structurally broken: markup
+  // leaked into a string, a field the schema declares as a container arrived
+  // as a string, the JSON did not parse, or no call came back at all.
+  //
+  // Re-sending to the same model is what used to happen, and it failed the
+  // same way every time: the 2026-12 incident was Sonnet 5 leaking
+  // `<parameter name="complexity">` into `patternRecognition` on both the rich
+  // and the plain-`missed` attempt. A model's quirk repeats on the same input,
+  // so the retry changes the MODEL: the `small` role (Haiku 5.5 by default,
+  // a fraction of the workhorse's price), still in JSON-output mode, with the
+  // flatter `missed` (plain strings) that has the fewest ways to go wrong. The
+  // brief comes back without anchors instead of not at all.
   //
   // NOT retried on truncation (a plain Error above, not this one) and not
-  // retried when the failure ALREADY says max_tokens — a smaller schema does not
-  // buy back a budget, and a second 16000-token call to learn that is expensive.
-  // Never more than one: two schemas is the whole ladder there is.
+  // retried when the failure ALREADY says max_tokens: a smaller schema does not
+  // buy back a budget. Never more than one extra call.
   let input: Record<string, unknown>;
   try {
     input = await ask(EMIT_COACHING_TOOL);
@@ -1053,10 +1078,10 @@ ${summarizeResults(results)}${predictionBlock}${renderCarryBlock(carry ?? [])}`;
     // exactly like a coach that stopped bothering to quote anybody's code.
     console.warn(
       `[coach] emit_coaching failed structurally on ${err.meta.servedModel} ` +
-        `(${err.message.slice(0, 200)}) — retrying once with plain-string "missed". ` +
+        `(${err.message.slice(0, 200)}) — retrying once on the small model with plain-string "missed". ` +
         `The brief will have no line anchors and no suggested fixes.`
     );
-    input = await ask(EMIT_COACHING_TOOL_PLAIN_MISSED);
+    input = await ask(EMIT_COACHING_TOOL_PLAIN_MISSED, true);
   }
   const complexity = (input.complexity ?? {}) as Record<string, unknown>;
   // Anchors resolve against the RAW submission, never the numbered copy above:

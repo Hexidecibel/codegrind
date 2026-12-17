@@ -31,6 +31,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
+import { fakeReply, toolNameOf, schemaOf } from './__fixtures__/fake-reply.js';
 import type {
   ProblemRecord,
   TestResult,
@@ -204,24 +205,37 @@ const TOOL_RESULTS: Record<string, Record<string, unknown>> = {
   },
 };
 
+// A structured-outputs body carries no tool name, so the canned answer is the
+// one whose keys the response schema names (all of them, the most of them).
+function resultFor(body: Record<string, unknown>): Record<string, unknown> | undefined {
+  const name = toolNameOf(body);
+  if (name) return TOOL_RESULTS[name] ?? {};
+  if (!body.output_config) return undefined;
+  const props = Object.keys((schemaOf(body).properties as Record<string, unknown>) ?? {});
+  let best: Record<string, unknown> | undefined;
+  let bestScore = -1;
+  for (const r of Object.values(TOOL_RESULTS)) {
+    const keys = Object.keys(r);
+    if (!keys.every((k) => props.includes(k))) continue;
+    if (keys.length > bestScore) {
+      best = r;
+      bestScore = keys.length;
+    }
+  }
+  return best ?? {};
+}
+
 mocks.create.mockImplementation(async (body: Record<string, unknown>) => {
-  const choice = body.tool_choice as { name?: string } | undefined;
-  const name = choice?.name;
-  const usage = { input_tokens: 100, output_tokens: 200, cache_read_input_tokens: 0 };
-  if (!name) {
+  const input = resultFor(body);
+  if (!input) {
     return {
       model: 'claude-fixture',
       stop_reason: 'end_turn',
-      usage,
+      usage: { input_tokens: 100, output_tokens: 200, cache_read_input_tokens: 0 },
       content: [{ type: 'text', text: 'Here is the whole algorithm.' }],
     };
   }
-  return {
-    model: 'claude-fixture',
-    stop_reason: 'tool_use',
-    usage,
-    content: [{ type: 'tool_use', name, input: TOOL_RESULTS[name] ?? {} }],
-  };
+  return fakeReply(body, input);
 });
 
 const llm = await import('./llm.service.js');

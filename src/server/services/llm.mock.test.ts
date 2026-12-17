@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
+import { adaptReplyToBody } from './__fixtures__/fake-reply.js';
 
 const FIXTURE = fileURLToPath(new URL('./__fixtures__/mock-request-bodies.json', import.meta.url));
 const UPDATE = process.env.CG_UPDATE_GOLDEN === '1';
@@ -26,7 +27,8 @@ const UPDATE = process.env.CG_UPDATE_GOLDEN === '1';
 const mocks = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
-    messages = { create: mocks.create };
+    // Queued replies cannot see the body; re-shape each to the request it answers.
+    messages = { create: async (body: unknown) => adaptReplyToBody(body, await mocks.create(body)) };
     constructor(_opts: unknown) {}
   }
   return { default: FakeAnthropic };
@@ -280,17 +282,20 @@ describe('the mock request bodies', () => {
       'max_tokens',
       'thinking',
       'system',
-      'tools',
-      'tool_choice',
+      'output_config',
       'messages',
     ]);
   });
 
-  it('runs the interviewer on the workhorse, thinking off, forced tool, strict schema', () => {
-    expect(interviewerBody.model).toBe('claude-sonnet-5');
-    expect(interviewerBody.thinking).toEqual({ type: 'disabled' });
-    expect(interviewerBody.tool_choice).toEqual({ type: 'tool', name: 'interviewer_turn' });
-    expect(interviewerBody.tools[0].strict).toBe(true);
+  it('runs the interviewer on the workhorse, thinking off, exact schema as structured outputs', () => {
+    // Sonnet 5.5 rejects forced tool use and thinking:disabled; the adapter
+    // sends the exact schema as structured outputs and "off" as between_tools.
+    expect(interviewerBody.model).toBe('claude-sonnet-5-5');
+    expect(interviewerBody.thinking).toEqual({ type: 'between_tools' });
+    expect(interviewerBody.output_config.format.type).toBe('json_schema');
+    expect(interviewerBody.output_config.format.schema).toEqual(INTERVIEWER_TOOL.schema);
+    expect(interviewerBody.tools).toBeUndefined();
+    expect(interviewerBody.tool_choice).toBeUndefined();
     expect(interviewerBody.max_tokens).toBe(3000);
   });
 
@@ -457,9 +462,10 @@ describe('the grade', () => {
       );
     const { grade, metas } = await gradeMock(input);
     expect(mocks.create).toHaveBeenCalledTimes(2);
-    expect(mocks.create.mock.calls[0][0].tools[0].strict).toBe(true);
-    // The lean retry is strict too (Phase H): unstrict, it failed the same way.
-    expect(mocks.create.mock.calls[1][0].tools[0].strict).toBe(true);
+    // Both are exact schemas (Phase H: unstrict, the lean retry failed the same
+    // way), so on the workhorse both go as structured outputs.
+    expect(mocks.create.mock.calls[0][0].output_config.format.schema).toEqual(EMIT_MOCK_GRADE_TOOL.schema);
+    expect(mocks.create.mock.calls[1][0].output_config.format.schema).toEqual(EMIT_MOCK_GRADE_TOOL_LEAN.schema);
     expect(grade.degraded).toBe(true);
     expect(grade.gapsTaught).toEqual([{ concept: 'idempotency', summary: '' }]);
     expect(metas).toHaveLength(2);
@@ -623,8 +629,8 @@ describe('the coding calls', () => {
     const last = JSON.stringify(codingInterviewerBody.messages.at(-1).content);
     expect(last).toContain('[editor — ');
     expect(last).toContain('[run: Run (sample tests): 2/2 passed, accepted]');
-    expect(codingInterviewerBody.model).toBe('claude-sonnet-5');
-    expect(codingInterviewerBody.tool_choice).toEqual({ type: 'tool', name: 'interviewer_turn' });
+    expect(codingInterviewerBody.model).toBe('claude-sonnet-5-5');
+    expect(codingInterviewerBody.output_config.format.type).toBe('json_schema');
   });
 
   it('gives the grader the reference and the hidden-test result after the rubric', () => {
@@ -635,7 +641,7 @@ describe('the coding calls', () => {
     expect(tests).toBeGreaterThan(rubric);
     expect(tests).toBeLessThan(user.indexOf('TRANSCRIPT'));
     expect(user).toContain('7/9 passed, wrong answer');
-    expect(JSON.stringify(codingGradeBody.tools[0])).toContain('patternMissed');
+    expect(JSON.stringify(codingGradeBody.output_config.format.schema)).toContain('patternMissed');
   });
 });
 
@@ -645,7 +651,7 @@ describe('the behavioral calls', () => {
     expect(body).not.toContain('story-saas-rebuild');
     expect(body).not.toContain('STORY BANK');
     expect(body).toContain('competency conflict');
-    expect(behavioralInterviewerBody.model).toBe('claude-sonnet-5');
+    expect(behavioralInterviewerBody.model).toBe('claude-sonnet-5-5');
   });
 
   it('puts the story bank in the grade request after the rubric and before the transcript', () => {
@@ -656,8 +662,7 @@ describe('the behavioral calls', () => {
     expect(rubric).toBeGreaterThan(0);
     expect(bank).toBeGreaterThan(rubric);
     expect(transcript).toBeGreaterThan(bank);
-    expect(behavioralGradeBody.tools[0].name).toBe('emit_mock_grade');
-    expect(JSON.stringify(behavioralGradeBody.tools[0])).toContain('storyGaps');
+    expect(JSON.stringify(behavioralGradeBody.output_config.format.schema)).toContain('storyGaps');
   });
 
   it('adds nothing to the system-design grade request', () => {

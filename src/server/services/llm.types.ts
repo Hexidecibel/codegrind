@@ -228,6 +228,20 @@ interface BaseRequest {
 export interface StructuredRequest extends BaseRequest {
   /** The tool the model MUST call, exactly once. Its schema is the response schema. */
   tool: ToolSpec;
+  /**
+   * "I only want the JSON. Don't ask for it as a tool call."
+   *
+   * INTENT, NOT A VENDOR FIELD. It only applies together with
+   * `tool.exactSchema`. On Anthropic it becomes structured outputs
+   * (`output_config.format`): the model writes one JSON document as its answer
+   * and no tool call is involved at all. That makes the failure mode where a
+   * model writes `<parameter name="...">` markup into a string field
+   * impossible, because there is no tool-call framing for it to leak. Models
+   * that reject forced tool use (Sonnet 5.5 and newer) get this mode for every
+   * exactSchema tool whether or not the flag is set. Endpoints without the
+   * concept ignore it (llm.openai.ts does).
+   */
+  preferJsonOutput?: boolean;
 }
 
 export type TextRequest = BaseRequest;

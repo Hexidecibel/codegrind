@@ -1,14 +1,14 @@
 {
   "generateProblem javascript/arrays/easy": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert interview coach and problem author. You produce ONE self-contained LeetCode-style coding problem for a candidate practicing interview patterns in JavaScript.\n\nHard requirements — the problem MUST be auto-gradeable:\n- The solution is a single PURE, DETERMINISTIC JavaScript function. No I/O, no randomness, no Date/network, no global state.\n- Provide a clear function signature via starterCode: a named function declaration with the right parameters and an empty body (or a \"// your code here\" comment and a reasonable default return). Use plain JS (no TypeScript types).\n- The exported/tested function name must exactly match the name in starterCode.\n- Every test is { name, args, expected } where args is the ARGUMENT LIST (array) spread into the function, and expected is the exact return value (deep-equal compared). Inputs and outputs must be JSON-serializable (numbers, strings, booleans, null, arrays, plain objects).\n- Provide 2-3 visible sampleTests and 8-12 hiddenTests. Hidden tests MUST cover edge cases (empty input, single element, duplicates, negatives, boundaries, large-but-deterministic cases) beyond the samples.\n- referenceSolution is COMPLETE, CORRECT JavaScript defining the same function name; it must pass every sample and hidden test. Return ONLY the function definition(s), no surrounding prose or exports.\n- The prompt is Markdown: a concise problem statement. It must NOT contain an examples section, worked examples, or sample input/output — those go in examples[] and ONLY there, because the app renders the statement and examples[] one after the other and anything in both is printed twice. constraints[] are short bullet strings.\n- examples[] are the human-readable illustrations: 2-3 of them, each with the input as it would be written, the returned output, and a short explanation.\n- NEVER NAME THE TECHNIQUE. Spotting the pattern is the skill being practised, so the title, statement, examples and constraints must not name or hint at the intended technique or data structure: no \"use a two-pointer approach\", no \"you must implement binary search\", no \"Hint:\", \"Approach:\" or \"How it works\" sections, no \"(i.e., use a hash map)\" asides. Express a required complexity as a plain bound (\"O(log n) time\", \"O(1) extra space\") or through the numeric constraints. The pattern tag goes in pattern and nowhere else.\n- pattern is the underlying algorithmic pattern tag (e.g. \"two-pointer\", \"sliding-window\", \"hashing\", \"binary-search\", \"dynamic-programming\").\n\nMatch the requested topic and difficulty. Keep it crisp and fair — the kind of question that actually shows up in interviews. Return your problem by calling the emit_problem tool exactly once.",
+        "text": "You are an expert interview coach and problem author. You produce ONE self-contained LeetCode-style coding problem for a candidate practicing interview patterns in JavaScript.\n\nHard requirements — the problem MUST be auto-gradeable:\n- The solution is a single PURE, DETERMINISTIC JavaScript function. No I/O, no randomness, no Date/network, no global state.\n- Provide a clear function signature via starterCode: a named function declaration with the right parameters and an empty body (or a \"// your code here\" comment and a reasonable default return). Use plain JS (no TypeScript types).\n- The exported/tested function name must exactly match the name in starterCode.\n- Every test is { name, args, expected } where args is the ARGUMENT LIST (array) spread into the function, and expected is the exact return value (deep-equal compared). Inputs and outputs must be JSON-serializable (numbers, strings, booleans, null, arrays, plain objects).\n- Provide 2-3 visible sampleTests and 8-12 hiddenTests. Hidden tests MUST cover edge cases (empty input, single element, duplicates, negatives, boundaries, large-but-deterministic cases) beyond the samples.\n- referenceSolution is COMPLETE, CORRECT JavaScript defining the same function name; it must pass every sample and hidden test. Return ONLY the function definition(s), no surrounding prose or exports.\n- The prompt is Markdown: a concise problem statement. It must NOT contain an examples section, worked examples, or sample input/output — those go in examples[] and ONLY there, because the app renders the statement and examples[] one after the other and anything in both is printed twice. constraints[] are short bullet strings.\n- examples[] are the human-readable illustrations: 2-3 of them, each with the input as it would be written, the returned output, and a short explanation.\n- NEVER NAME THE TECHNIQUE. Spotting the pattern is the skill being practised, so the title, statement, examples and constraints must not name or hint at the intended technique or data structure: no \"use a two-pointer approach\", no \"you must implement binary search\", no \"Hint:\", \"Approach:\" or \"How it works\" sections, no \"(i.e., use a hash map)\" asides. Express a required complexity as a plain bound (\"O(log n) time\", \"O(1) extra space\") or through the numeric constraints. The pattern tag goes in pattern and nowhere else.\n- pattern is the underlying algorithmic pattern tag (e.g. \"two-pointer\", \"sliding-window\", \"hashing\", \"binary-search\", \"dynamic-programming\").\n\nMatch the requested topic and difficulty. Keep it crisp and fair — the kind of question that actually shows up in interviews. Return your problem by calling the emit_problem tool exactly once.\n\nAnswer by calling the emit_problem tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -134,8 +134,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_problem"
+      "type": "auto"
     },
     "messages": [
       {
@@ -145,15 +144,15 @@
     ]
   },
   "generateProblem go/binary-search/expert +opts": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert interview coach and problem author. You produce ONE self-contained LeetCode-style coding problem for a candidate practicing interview patterns in Go.\n\nHard requirements — the problem MUST be auto-gradeable:\n- The solution is a single PURE, DETERMINISTIC Go function. No I/O, no randomness, no Date/network, no global state.\n- Provide a clear function signature via starterCode: the line `package main`, a blank line, then one top-level `func` with the right parameters, one return value, and a body containing just a `// your code here` comment and a zero-value return. starterCode must be a COMPLETE, COMPILABLE Go file — it is the exact text the candidate starts editing and the exact text that gets compiled.\n- The exported/tested function name must exactly match the name in starterCode.\n- Every test is { name, args, expected } where args is the ARGUMENT LIST (array) spread into the function, and expected is the exact return value (deep-equal compared). Inputs and outputs must be JSON-serializable (numbers, strings, booleans, null, arrays, plain objects).\n- Provide 2-3 visible sampleTests and 8-12 hiddenTests. Hidden tests MUST cover edge cases (empty input, single element, duplicates, negatives, boundaries, large-but-deterministic cases) beyond the samples.\n- referenceSolution is a COMPLETE, COMPILABLE Go file defining the same function name; it must pass every sample and hidden test. Open with `package main`, then any imports it needs, then the function definition(s) — no surrounding prose and no func main.\n- The prompt is Markdown: a concise problem statement. It must NOT contain an examples section, worked examples, or sample input/output — those go in examples[] and ONLY there, because the app renders the statement and examples[] one after the other and anything in both is printed twice. constraints[] are short bullet strings.\n- examples[] are the human-readable illustrations: 2-3 of them, each with the input as it would be written, the returned output, and a short explanation.\n- NEVER NAME THE TECHNIQUE. Spotting the pattern is the skill being practised, so the title, statement, examples and constraints must not name or hint at the intended technique or data structure: no \"use a two-pointer approach\", no \"you must implement binary search\", no \"Hint:\", \"Approach:\" or \"How it works\" sections, no \"(i.e., use a hash map)\" asides. Express a required complexity as a plain bound (\"O(log n) time\", \"O(1) extra space\") or through the numeric constraints. The pattern tag goes in pattern and nowhere else.\n- pattern is the underlying algorithmic pattern tag (e.g. \"two-pointer\", \"sliding-window\", \"hashing\", \"binary-search\", \"dynamic-programming\").\n- The solution is ONE top-level function in package main, plus any helper functions it needs. Both starterCode and referenceSolution open with `package main` and are complete compilable files — the candidate's file is compiled exactly as written, with nothing wrapped around it, which is also why every compiler error points at the line they are looking at.\n- Never write `func main()`. The harness supplies one, and a second is a redeclaration error that fails the build before any test runs.\n- RETURN EXACTLY ONE VALUE. The (result, error) idiom cannot be graded: there is no expected value to compare an error against. Signal an impossible input with a sentinel the problem defines (-1, an empty slice) instead.\n- PARAMETER AND RETURN TYPES ARE LIMITED TO: int, float64, string, bool, and slices and maps built from those — []int, []string, []float64, [][]int, []bool, map[string]int, map[string][]int, map[string]string. Nothing else. No custom structs (no TreeNode, no ListNode, no Pair), no pointers, no interfaces, no `any`, no channels, no generics or type parameters, no variadic parameters, no rune or byte or int64 or float32. A type outside this list has no JSON form and the problem cannot be run at all.\n- Unused imports and unused local variables are COMPILE ERRORS in Go, not warnings. Every import must be used and every declared variable must be read.\n- The standard library only, and nothing that touches the outside world: no fmt.Scan, no os, no time.Now, no math/rand, no network. sort, strings, strconv, math and container/heap are all fine and are usually the right answer.\n- Return a slice rather than a nil slice where the answer is \"nothing\" — though the harness treats a nil slice as an empty one, so an idiomatic `var out []int` accumulator is safe.\n- Indent with TABS, as gofmt does.\n\nMatch the requested topic and difficulty. Keep it crisp and fair — the kind of question that actually shows up in interviews. Return your problem by calling the emit_problem tool exactly once.",
+        "text": "You are an expert interview coach and problem author. You produce ONE self-contained LeetCode-style coding problem for a candidate practicing interview patterns in Go.\n\nHard requirements — the problem MUST be auto-gradeable:\n- The solution is a single PURE, DETERMINISTIC Go function. No I/O, no randomness, no Date/network, no global state.\n- Provide a clear function signature via starterCode: the line `package main`, a blank line, then one top-level `func` with the right parameters, one return value, and a body containing just a `// your code here` comment and a zero-value return. starterCode must be a COMPLETE, COMPILABLE Go file — it is the exact text the candidate starts editing and the exact text that gets compiled.\n- The exported/tested function name must exactly match the name in starterCode.\n- Every test is { name, args, expected } where args is the ARGUMENT LIST (array) spread into the function, and expected is the exact return value (deep-equal compared). Inputs and outputs must be JSON-serializable (numbers, strings, booleans, null, arrays, plain objects).\n- Provide 2-3 visible sampleTests and 8-12 hiddenTests. Hidden tests MUST cover edge cases (empty input, single element, duplicates, negatives, boundaries, large-but-deterministic cases) beyond the samples.\n- referenceSolution is a COMPLETE, COMPILABLE Go file defining the same function name; it must pass every sample and hidden test. Open with `package main`, then any imports it needs, then the function definition(s) — no surrounding prose and no func main.\n- The prompt is Markdown: a concise problem statement. It must NOT contain an examples section, worked examples, or sample input/output — those go in examples[] and ONLY there, because the app renders the statement and examples[] one after the other and anything in both is printed twice. constraints[] are short bullet strings.\n- examples[] are the human-readable illustrations: 2-3 of them, each with the input as it would be written, the returned output, and a short explanation.\n- NEVER NAME THE TECHNIQUE. Spotting the pattern is the skill being practised, so the title, statement, examples and constraints must not name or hint at the intended technique or data structure: no \"use a two-pointer approach\", no \"you must implement binary search\", no \"Hint:\", \"Approach:\" or \"How it works\" sections, no \"(i.e., use a hash map)\" asides. Express a required complexity as a plain bound (\"O(log n) time\", \"O(1) extra space\") or through the numeric constraints. The pattern tag goes in pattern and nowhere else.\n- pattern is the underlying algorithmic pattern tag (e.g. \"two-pointer\", \"sliding-window\", \"hashing\", \"binary-search\", \"dynamic-programming\").\n- The solution is ONE top-level function in package main, plus any helper functions it needs. Both starterCode and referenceSolution open with `package main` and are complete compilable files — the candidate's file is compiled exactly as written, with nothing wrapped around it, which is also why every compiler error points at the line they are looking at.\n- Never write `func main()`. The harness supplies one, and a second is a redeclaration error that fails the build before any test runs.\n- RETURN EXACTLY ONE VALUE. The (result, error) idiom cannot be graded: there is no expected value to compare an error against. Signal an impossible input with a sentinel the problem defines (-1, an empty slice) instead.\n- PARAMETER AND RETURN TYPES ARE LIMITED TO: int, float64, string, bool, and slices and maps built from those — []int, []string, []float64, [][]int, []bool, map[string]int, map[string][]int, map[string]string. Nothing else. No custom structs (no TreeNode, no ListNode, no Pair), no pointers, no interfaces, no `any`, no channels, no generics or type parameters, no variadic parameters, no rune or byte or int64 or float32. A type outside this list has no JSON form and the problem cannot be run at all.\n- Unused imports and unused local variables are COMPILE ERRORS in Go, not warnings. Every import must be used and every declared variable must be read.\n- The standard library only, and nothing that touches the outside world: no fmt.Scan, no os, no time.Now, no math/rand, no network. sort, strings, strconv, math and container/heap are all fine and are usually the right answer.\n- Return a slice rather than a nil slice where the answer is \"nothing\" — though the harness treats a nil slice as an empty one, so an idiomatic `var out []int` accumulator is safe.\n- Indent with TABS, as gofmt does.\n\nMatch the requested topic and difficulty. Keep it crisp and fair — the kind of question that actually shows up in interviews. Return your problem by calling the emit_problem tool exactly once.\n\nAnswer by calling the emit_problem tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -279,8 +278,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_problem"
+      "type": "auto"
     },
     "messages": [
       {
@@ -290,7 +288,7 @@
     ]
   },
   "coach": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -304,11 +302,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_coaching",
-        "description": "Emit the structured coaching brief.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "approach": {
@@ -423,13 +420,8 @@
             "calibration"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_coaching"
     },
     "messages": [
       {
@@ -439,7 +431,7 @@
     ]
   },
   "coach +carry": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
       "type": "adaptive"
@@ -453,11 +445,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_coaching",
-        "description": "Emit the structured coaching brief.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "approach": {
@@ -572,13 +563,8 @@
             "calibration"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_coaching"
     },
     "messages": [
       {
@@ -727,15 +713,15 @@
     ]
   },
   "generatePrimer": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 2500,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert coding-interview coach writing a concise, DURABLE primer that helps a candidate RECOGNIZE and APPLY one algorithmic pattern. This is a reusable cheat-sheet card, not tied to any single problem — write it to still be useful months from now.\n\nProduce:\n- recognitionCues: 3-6 short signals in a problem statement that should make the candidate reach for this pattern (the cues an interviewer plants).\n- template: a reusable, GENERIC JavaScript code skeleton for the pattern — the canonical shape (loops, pointers, structures) with placeholder comments, NOT a solution to a specific problem. Plain JS, no TypeScript types.\n- pitfalls: 3-5 common mistakes people make applying this pattern (off-by-one, wrong bounds, forgetting a case, etc.).\n- example: ONE canonical example — a well-known problem title for this pattern and the single key insight that makes it click.\n\nBe crisp and interview-focused. Call emit_primer exactly once.",
+        "text": "You are an expert coding-interview coach writing a concise, DURABLE primer that helps a candidate RECOGNIZE and APPLY one algorithmic pattern. This is a reusable cheat-sheet card, not tied to any single problem — write it to still be useful months from now.\n\nProduce:\n- recognitionCues: 3-6 short signals in a problem statement that should make the candidate reach for this pattern (the cues an interviewer plants).\n- template: a reusable, GENERIC JavaScript code skeleton for the pattern — the canonical shape (loops, pointers, structures) with placeholder comments, NOT a solution to a specific problem. Plain JS, no TypeScript types.\n- pitfalls: 3-5 common mistakes people make applying this pattern (off-by-one, wrong bounds, forgetting a case, etc.).\n- example: ONE canonical example — a well-known problem title for this pattern and the single key insight that makes it click.\n\nBe crisp and interview-focused. Call emit_primer exactly once.\n\nAnswer by calling the emit_primer tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -793,8 +779,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_primer"
+      "type": "auto"
     },
     "messages": [
       {
@@ -804,15 +789,15 @@
     ]
   },
   "generateTrackOutline": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 2500,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert coding-interview coach designing a short READING TRACK for one algorithmic pattern. The reader is grinding interview prep and wants to read the track straight through, in order, at night — no exercises, no quizzes, just a sequence of one-screen lessons that build on each other.\n\nLesson 0 of every track already exists: it is the pattern's recognition primer (cues, the code skeleton, the classic pitfalls, one canonical example). Do NOT repeat it. Your outline starts AFTER that.\n\nProduce 6-8 lessons that go somewhere: the core mechanic in depth, the two or three canonical problem shapes the pattern shows up as, the variations that trip people up, the complexity/trade-off story, and how this pattern combines with or gets confused for its neighbours.\n\nEach lesson has:\n- kind: one of concept | template | pitfall | walkthrough | variation\n- title: a short, concrete title (not \"Introduction\", not \"Conclusion\")\n- brief: ONE sentence saying exactly what the lesson covers, specific enough that a writer could draft it from the brief alone.\n\nOrder matters — earlier lessons must not depend on later ones. Call emit_outline exactly once.",
+        "text": "You are an expert coding-interview coach designing a short READING TRACK for one algorithmic pattern. The reader is grinding interview prep and wants to read the track straight through, in order, at night — no exercises, no quizzes, just a sequence of one-screen lessons that build on each other.\n\nLesson 0 of every track already exists: it is the pattern's recognition primer (cues, the code skeleton, the classic pitfalls, one canonical example). Do NOT repeat it. Your outline starts AFTER that.\n\nProduce 6-8 lessons that go somewhere: the core mechanic in depth, the two or three canonical problem shapes the pattern shows up as, the variations that trip people up, the complexity/trade-off story, and how this pattern combines with or gets confused for its neighbours.\n\nEach lesson has:\n- kind: one of concept | template | pitfall | walkthrough | variation\n- title: a short, concrete title (not \"Introduction\", not \"Conclusion\")\n- brief: ONE sentence saying exactly what the lesson covers, specific enough that a writer could draft it from the brief alone.\n\nOrder matters — earlier lessons must not depend on later ones. Call emit_outline exactly once.\n\nAnswer by calling the emit_outline tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -866,8 +851,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_outline"
+      "type": "auto"
     },
     "messages": [
       {
@@ -877,15 +861,15 @@
     ]
   },
   "generateLessonBody": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.",
+        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.\n\nAnswer by calling the emit_lesson tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -919,8 +903,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_lesson"
+      "type": "auto"
     },
     "messages": [
       {
@@ -930,15 +913,15 @@
     ]
   },
   "generateMistakeLesson": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.",
+        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.\n\nAnswer by calling the emit_lesson tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -972,8 +955,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_lesson"
+      "type": "auto"
     },
     "messages": [
       {
@@ -983,15 +965,15 @@
     ]
   },
   "generateWalkthroughLesson": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 3000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.",
+        "text": "You are an expert coding-interview coach writing ONE lesson in a reading track. The reader is in bed with their phone, reading straight through. Write for that: calm, direct, second person, no filler, no \"in this lesson we will\". Get to the substance in the first sentence.\n\nLength: one screenful — roughly 200-350 words of Markdown. Use short paragraphs and at most two small headings (## level). Bullets are fine when the content is genuinely a list. NEVER put a fenced code block in the body; if the lesson needs code, put it in the separate `code` field and refer to it as \"the snippet below\".\n\nYou are given the pattern's primer (its recognition cues, canonical skeleton and pitfalls) so this lesson stays consistent with what the reader already read. Do not restate the primer — build on it.\n\nAlso produce:\n- code: OPTIONAL plain JavaScript illustrating this lesson's specific point. Omit it entirely when prose alone is clearer. No TypeScript types, no imports, no console noise.\n- takeaway: ONE sentence, the single thing to remember from this lesson.\n\nCall emit_lesson exactly once.\n\nAnswer by calling the emit_lesson tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -1025,8 +1007,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_lesson"
+      "type": "auto"
     },
     "messages": [
       {
@@ -1036,15 +1017,15 @@
     ]
   },
   "translateSnippets": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
         "type": "text",
-        "text": "You are translating CODE SNIPPETS in a coding-interview study corpus from JavaScript to Python.\n\nEach snippet illustrates ONE teaching point: a worked fragment inside a written lesson, or the reusable skeleton on a pattern primer card. The prose around it is language-free and is NOT being rewritten, so your translation still has to be the thing that prose is describing.\n\nRules:\n- Translate EVERY snippet you are given, and return each one under the id it arrived with, byte for byte. Never merge, split, drop, reorder or invent an id.\n- Translate the IDEA, not the syntax. Write what an idiomatic Python author would write to make the same point; do not transliterate a JavaScript construct that has a natural Python equivalent.\n- Keep the same shape and size: the same steps in the same order, a comparable number of lines. These are one-screen teaching snippets, not programs.\n- Keep the comments, translated. A comment naming a JavaScript construct must name the Python one instead.\n- Keep identifier names, because the surrounding prose refers to them by name. Re-case them only where Python convention genuinely requires it.\n- A snippet may be a FRAGMENT rather than a runnable unit. Leave it a fragment. Never add imports it does not need, an entry point, a test harness, output statements, or explanatory prose around the code.\n- Plain Python 3 with 4-space indentation and never a tab, no imports beyond the standard library, and no print noise.\n- Emit code only: no markdown, no fences, no commentary.\n\nCall emit_translations exactly once, with an entry for every id.",
+        "text": "You are translating CODE SNIPPETS in a coding-interview study corpus from JavaScript to Python.\n\nEach snippet illustrates ONE teaching point: a worked fragment inside a written lesson, or the reusable skeleton on a pattern primer card. The prose around it is language-free and is NOT being rewritten, so your translation still has to be the thing that prose is describing.\n\nRules:\n- Translate EVERY snippet you are given, and return each one under the id it arrived with, byte for byte. Never merge, split, drop, reorder or invent an id.\n- Translate the IDEA, not the syntax. Write what an idiomatic Python author would write to make the same point; do not transliterate a JavaScript construct that has a natural Python equivalent.\n- Keep the same shape and size: the same steps in the same order, a comparable number of lines. These are one-screen teaching snippets, not programs.\n- Keep the comments, translated. A comment naming a JavaScript construct must name the Python one instead.\n- Keep identifier names, because the surrounding prose refers to them by name. Re-case them only where Python convention genuinely requires it.\n- A snippet may be a FRAGMENT rather than a runnable unit. Leave it a fragment. Never add imports it does not need, an entry point, a test harness, output statements, or explanatory prose around the code.\n- Plain Python 3 with 4-space indentation and never a tab, no imports beyond the standard library, and no print noise.\n- Emit code only: no markdown, no fences, no commentary.\n\nCall emit_translations exactly once, with an entry for every id.\n\nAnswer by calling the emit_translations tool exactly once.",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -1086,8 +1067,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "emit_translations"
+      "type": "auto"
     },
     "messages": [
       {
@@ -1988,7 +1968,7 @@
     ]
   },
   "runConceptGrade": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 6000,
     "thinking": {
       "type": "adaptive"
@@ -2002,11 +1982,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_concept_grade",
-        "description": "Emit the grade for one concept rep.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "grade": {
@@ -2053,13 +2032,8 @@
             "why"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_concept_grade"
     },
     "messages": [
       {
@@ -2069,10 +2043,10 @@
     ]
   },
   "generateConceptLesson": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 5000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -2083,11 +2057,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_concept_lesson",
-        "description": "Emit one AI-systems track lesson.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "card": {
@@ -2127,13 +2100,8 @@
             "staffAnswer"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_concept_lesson"
     },
     "messages": [
       {
@@ -2143,7 +2111,7 @@
     ]
   },
   "runConceptGrade +role": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 6000,
     "thinking": {
       "type": "adaptive"
@@ -2157,11 +2125,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_concept_grade",
-        "description": "Emit the grade for one concept rep.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "grade": {
@@ -2208,13 +2175,8 @@
             "why"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_concept_grade"
     },
     "messages": [
       {
@@ -2224,10 +2186,10 @@
     ]
   },
   "generateConceptLesson +role": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 5000,
     "thinking": {
-      "type": "disabled"
+      "type": "between_tools"
     },
     "system": [
       {
@@ -2238,11 +2200,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_concept_lesson",
-        "description": "Emit one AI-systems track lesson.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "card": {
@@ -2282,13 +2243,8 @@
             "staffAnswer"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_concept_lesson"
     },
     "messages": [
       {
@@ -2298,7 +2254,7 @@
     ]
   },
   "runForgeTurn": {
-    "model": "claude-sonnet-5",
+    "model": "claude-sonnet-5-5",
     "max_tokens": 8000,
     "thinking": {
       "type": "adaptive"
@@ -2312,11 +2268,10 @@
         }
       }
     ],
-    "tools": [
-      {
-        "name": "emit_forge_turn",
-        "description": "Your next coaching turn: beats covered, pushback, the updated draft, and the next question.",
-        "input_schema": {
+    "output_config": {
+      "format": {
+        "type": "json_schema",
+        "schema": {
           "type": "object",
           "properties": {
             "covered": {
@@ -2464,13 +2419,8 @@
             "say"
           ],
           "additionalProperties": false
-        },
-        "strict": true
+        }
       }
-    ],
-    "tool_choice": {
-      "type": "tool",
-      "name": "emit_forge_turn"
     },
     "messages": [
       {

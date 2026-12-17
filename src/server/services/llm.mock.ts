@@ -17,13 +17,11 @@
 // arithmetic agrees: an interviewer reply is a short line plus a few
 // observations, and the call happens dozens of times per mock.
 //
-// FORCED TOOL USE IS FINE ON THE CURRENT WORKHORSE, AND THAT WAS CHECKED. The
-// planner's note said forced `tool_choice` 400s on Sonnet 5.5; that is true of
-// Sonnet 5.5 (and Opus 5.5 / Fable 5.1), but the workhorse default is Sonnet 5
-// (see llm.client.ts), which accepts it on the Claude API — with thinking off or
-// adaptive (the Bedrock-only restriction does not apply here). Every other call
-// in the app relies on the same fact, so a move to a 5.5 model is an app-wide
-// migration, not a mock problem.
+// FORCED TOOL USE: the workhorse default is Sonnet 5.5 (since 2026-12-17),
+// which 400s on forced `tool_choice` and on `disabled` thinking. This file does
+// not need to know: llm.anthropic.ts sends the interviewer's exactSchema tools
+// as structured outputs and thinking-off as `between_tools` on that model, and
+// still sends the old forced-tool body to Sonnet 5 if a deploy pins it.
 //
 // KIND-BLIND. What the model is told — system prompts, tool schemas, rubric,
 // coercion into a closed vocabulary — comes from the mock's kind spec

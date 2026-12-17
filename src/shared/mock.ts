@@ -399,7 +399,7 @@ export interface ModelPrice {
 
 export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite1h: 4 },
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite1h: 4 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite1h: 4 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite1h: 10 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite1h: 8 },
   // The `small` role's default (Phase H). Prompts up to 100K tokens, which
@@ -453,7 +453,7 @@ export function costOf(model: string, t: TokenCounts): number | null {
  */
 export function estimateMockCost(
   turns: number,
-  price: ModelPrice = MODEL_PRICES['claude-sonnet-5'],
+  price: ModelPrice = MODEL_PRICES['claude-sonnet-5-5'],
   kind: MockKind = 'system-design'
 ): { usd: number; tokens: TokenCounts } {
   // Per kind (MockKindInfo.cost); the system-design shape is the original one.
