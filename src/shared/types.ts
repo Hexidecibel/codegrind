@@ -6,6 +6,7 @@
 // `Problem` type that crosses the API boundary.
 
 import type { Language } from './languages.js';
+import type { PickPrefs } from './pick-prefs.js';
 
 // -----------------------------------------------------------------------------
 // Topics & difficulty
@@ -806,6 +807,49 @@ export interface SessionPlan {
   theme: string;
   coachIntro: string;
   focus: Topic[];
+  /** "Just grind" only: the fixed steps of the guided session, in order. */
+  just?: JustGrindStep[];
+}
+
+/** One step of a "Just grind" session (server/services/just-grind.compute.ts). */
+export interface JustGrindStep {
+  /** grind = a fresh Grinding medium; learn = a Learning pattern's easy; review = a due review. */
+  kind: 'grind' | 'learn' | 'review';
+  /** The pattern (null for review: the queue decides). */
+  topic: Topic | null;
+}
+
+/** Where a served problem sits in a "Just grind" session ("2/4"). */
+export interface JustGrindProgress {
+  step: number;
+  total: number;
+  kind: JustGrindStep['kind'];
+  /** No hints, predict first: true for every Just-grind problem. */
+  strict: true;
+}
+
+/** The "done for today" card that ends a Just-grind session. */
+export interface JustGrindSummary {
+  items: Array<{
+    problemId: string;
+    title: string;
+    topic: Topic;
+    kind: JustGrindStep['kind'];
+    /** Passed on the first submit with no hints. */
+    firstTry: boolean;
+    solved: boolean;
+    attempted: boolean;
+  }>;
+  /** The mock furthest behind, when a mock is the biggest readiness gap (skippable). */
+  mock: { kind: string; label: string; evidence: string; href: string } | null;
+  /** Learning patterns that have earned "Ready to grind this one?". */
+  graduate: Topic[];
+}
+
+/** POST /api/session/:id/next once a Just-grind session has served every step. */
+export interface JustGrindDone {
+  sessionId: string;
+  done: JustGrindSummary;
 }
 
 /** A problem served inside a grind session (POST /api/session/:id/next). */
@@ -820,6 +864,8 @@ export interface GrindProblem {
    * skeleton lesson is unread). Purely additive — never changes the pick.
    */
   readFirst?: CoachNudge;
+  /** Set on "Just grind" sessions: progress through the fixed steps. */
+  just?: JustGrindProgress;
 }
 
 /** Response for POST /api/session/start. */
@@ -834,6 +880,8 @@ export interface SessionStartResponse {
    * skeleton lesson is unread). Purely additive — never changes the pick.
    */
   readFirst?: CoachNudge;
+  /** Set on "Just grind" sessions: progress through the fixed steps. */
+  just?: JustGrindProgress;
 }
 
 // -----------------------------------------------------------------------------
@@ -900,6 +948,23 @@ export interface SettingsResponse {
   aiReviews: boolean;
   /** Envelope Guided: fade a step type after 3 right in a row (default off). */
   envelopeFadeSteps: boolean;
+  /** What problems the grind may hand out: difficulties, pattern states, reviews. */
+  pickPrefs: PickPrefs;
+  /** Read-only context for the pattern screen. */
+  pickInfo: PickPrefsInfo;
+}
+
+export interface PickPrefsInfo {
+  /** False = still the defaults (the player has not saved their own). */
+  saved: boolean;
+  /** Learning patterns that have earned "Ready to grind this one?". */
+  ready: Topic[];
+  /** The next pattern to learn, by interview frequency (null = nothing left). */
+  suggestNext: Topic | null;
+  /** First-try history per pattern (different problems tried / passed first submit). */
+  history: Partial<Record<Topic, { tried: number; firstTryPassed: number }>>;
+  /** One line summary, e.g. "Mediums only · grinding 10 · fresh only". */
+  summary: string;
 }
 
 /** Body for PUT /api/settings. Every field optional — omitted means unchanged. */
@@ -913,6 +978,8 @@ export interface SettingsUpdateRequest {
   apiKey?: string;
   aiReviews?: boolean;
   envelopeFadeSteps?: boolean;
+  /** Partial: only the given fields (and only the given patterns) change. */
+  pickPrefs?: Partial<PickPrefs>;
 }
 
 // -----------------------------------------------------------------------------

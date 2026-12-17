@@ -32,12 +32,21 @@ import { harnessExists, unsupportedLanguageMessage } from '../services/harness.s
 import * as apikey from '../services/apikey.service.js';
 import { aiReviewsEnabled, setAiReviews } from '../services/ai-usage.service.js';
 import { envelopeFadeEnabled, setEnvelopeFade } from '../services/envelope.service.js';
+import { getPickPrefs } from '../services/db.js';
+import { applyPickPrefsUpdate, checkPickPrefsUpdate, pickPrefsInfo } from '../services/pick-prefs.service.js';
 
 export const settingsRoutes = new Hono();
 
 /** The whole live settings state, assembled from its individual accessors. */
 function readSettings(): SettingsResponse {
-  return { language: getActiveLanguage(), apiKey: apikey.describe(), aiReviews: aiReviewsEnabled(), envelopeFadeSteps: envelopeFadeEnabled() };
+  return {
+    language: getActiveLanguage(),
+    apiKey: apikey.describe(),
+    aiReviews: aiReviewsEnabled(),
+    envelopeFadeSteps: envelopeFadeEnabled(),
+    pickPrefs: getPickPrefs(),
+    pickInfo: pickPrefsInfo(),
+  };
 }
 
 /**
@@ -56,6 +65,13 @@ interface SettingWriter {
 }
 
 const WRITERS: Record<string, SettingWriter> = {
+  // Partial: { difficulties?, patterns?: { [topic]: state }, includeReviews? }.
+  // Checked twice — the shape, then the merged result (at least one Grinding
+  // pattern, at most two Learning).
+  pickPrefs: {
+    validate: (value) => checkPickPrefsUpdate(value),
+    commit: (value) => applyPickPrefsUpdate(value),
+  },
   aiReviews: {
     validate: (value) => (typeof value === 'boolean' ? null : 'aiReviews must be true or false'),
     commit: (value) => {

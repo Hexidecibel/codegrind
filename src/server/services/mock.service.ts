@@ -60,9 +60,10 @@ import {
   type GapCardsResponse,
   type GapCardCheck,
 } from '../../shared/gap-cards.js';
-import { db, enqueueReview, getActiveLanguage, getProblem, getSkillState, loopDeadlineMs } from './db.js';
+import { db, enqueueReview, getActiveLanguage, getProblem, getPickPrefs, getSkillState, loopDeadlineMs } from './db.js';
 import { capDueAtIso } from '../../shared/loops.js';
 import { getNextProblem } from './bank.service.js';
+import { clampDifficulty, grindingTopics } from '../../shared/pick-prefs.js';
 import { runTests } from './sandbox.service.js';
 import type { CallMeta } from './llm.types.js';
 import { gradeMock, interviewerTurn } from './llm.mock.js';
@@ -245,9 +246,15 @@ function prepareArgs(kind: MockKind, level: MockLevel, requested: unknown, optio
     // Coding: the bank (which may generate — a model call that belongs to the
     // bank, not the spec) and the skill state, in the active language.
     coding: {
-      weakestTopic: () => weakestTopicOf(getSkillState(getActiveLanguage())),
+      // Through the player's pick prefs like every other pick: only a Grinding
+      // pattern, at a difficulty the filter allows.
+      weakestTopic: () => {
+        const prefs = getPickPrefs();
+        const rows = getSkillState(getActiveLanguage()).filter((r) => prefs.patterns[r.topic] === 'grinding');
+        return rows.some((r) => r.attempts > 0) ? weakestTopicOf(rows) : grindingTopics(prefs)[0];
+      },
       fetchProblem: (topic: Parameters<typeof getNextProblem>[1], difficulty: Parameters<typeof getNextProblem>[2]) =>
-        getNextProblem(getActiveLanguage(), topic, difficulty),
+        getNextProblem(getActiveLanguage(), topic, clampDifficulty(getPickPrefs(), difficulty)),
     },
   };
 }

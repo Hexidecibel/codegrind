@@ -553,14 +553,11 @@ export async function getAdaptiveProblem(intent: SchedulerIntent): Promise<Probl
     // Fall through to normal serving if the problem disappeared.
   }
 
-  const mustGenerate = kind === 'variation' || kind === 'new-pattern' || kind === 'level-up';
-
-  let record: ProblemRecord | null = null;
-
-  if (!mustGenerate) {
-    // warm-up / reinforce — reuse the bank when possible.
-    record = findUnusedProblem(language, topic, difficulty);
-  }
+  // Bank-first for EVERY kind (spend: the bank is free and instant, a generate
+  // is an LLM call). findUnusedProblem only returns problems the player has
+  // never been served AND never attempted, so this cannot repeat one. Generation
+  // happens only when the slot is empty for this topic + difficulty.
+  let record: ProblemRecord | null = findUnusedProblem(language, topic, difficulty);
 
   if (!record) {
     const opts: GenerateProblemOpts = noveltyOpts(language, topic, {

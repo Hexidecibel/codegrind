@@ -218,6 +218,10 @@ describe('dryRunGenerate asks what the app asks', () => {
   it('builds the SAME steer the adaptive path builds for the same bank', async () => {
     db.insertProblem(banked('p1', 'Find the Maximum', 'Return the largest value.', '2026-01-01'));
     db.insertProblem(banked('p2', 'Contains Duplicate', 'Return true if repeated.', '2026-01-02'));
+    // Both already served: the adaptive path is bank-first, so it only
+    // generates (and builds a steer) when the slot has nothing unused.
+    db.markProblemUsed('p1');
+    db.markProblemUsed('p2');
     mocks.generateProblem.mockResolvedValue(generated('Fresh One', 'A new statement.'));
 
     // The dry run first: it stores nothing, so both calls see one bank.

@@ -15,6 +15,15 @@ import path from 'node:path';
 import { TOPICS } from '../../shared/types.js';
 import { isNearMiss, type ClosenessAttempt } from '../../shared/closeness.js';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../../shared/languages.js';
+import {
+  DEFAULT_PICK_PREFS,
+  PICK_PREFS_KEY,
+  difficultyAllowed,
+  normalizePickPrefs,
+  topicAllowed,
+  type PickPrefs,
+  type TopicHistory,
+} from '../../shared/pick-prefs.js';
 // The language the SHARED study corpus is authored in. Imported rather than
 // re-declared so there is exactly one answer to "which stored snippet is the
 // original"; llm.language.ts is a leaf of pure constants, so this pulls in no
@@ -322,6 +331,7 @@ export function getProblem(id: string): ProblemRecord | null {
 const findUnusedStmt = db.prepare(`
   SELECT * FROM problems
   WHERE language = ? AND topic = ? AND difficulty = ? AND used = 0 AND canonicalized = 1
+    AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.problemId = problems.id)
   ORDER BY createdAt ASC
   LIMIT 1
 `);
@@ -352,7 +362,9 @@ export function findUnusedProblem(
 
 const easyExposureStmt = db.prepare(`
   SELECT topic,
-         SUM(CASE WHEN used = 0 AND canonicalized = 1 THEN 1 ELSE 0 END) AS unused,
+         SUM(CASE WHEN used = 0 AND canonicalized = 1
+                   AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.problemId = problems.id)
+                  THEN 1 ELSE 0 END) AS unused,
          SUM(CASE WHEN used = 1 THEN 1 ELSE 0 END) AS served
   FROM problems
   WHERE language = ? AND difficulty = 'easy'
@@ -372,6 +384,7 @@ export function getEasyExposure(language: Language): Map<Topic, { unused: number
 const countServableStmt = db.prepare(`
   SELECT COUNT(*) AS n FROM problems
   WHERE language = ? AND topic = ? AND difficulty = ? AND used = 0 AND canonicalized = 1
+    AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.problemId = problems.id)
 `);
 
 /**
@@ -408,6 +421,7 @@ export function bankSize(language: Language): number {
 const countServableTotalStmt = db.prepare(`
   SELECT COUNT(*) AS n FROM problems
   WHERE language = ? AND used = 0 AND canonicalized = 1
+    AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.problemId = problems.id)
 `);
 
 /**
@@ -428,6 +442,7 @@ export function servableBankTotal(language: Language): number {
 const servableSlotsStmt = db.prepare(`
   SELECT topic, difficulty, COUNT(*) AS n FROM problems
   WHERE language = ? AND used = 0 AND canonicalized = 1
+    AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.problemId = problems.id)
   GROUP BY topic, difficulty
 `);
 
@@ -1094,6 +1109,16 @@ export interface SessionRow {
   lastReviewServed: number | null;
   /** The `served` count at which this sitting's last sprinkle went out (null = none). */
   lastSprinkleServed: number | null;
+  /** 'just' = a guided "Just grind" session (fixed slots); null = an open-ended grind. */
+  mode: string | null;
+  /** Everything served this sitting, in order (variety + the done summary read it). */
+  servedLog: ServedLogEntry[];
+}
+
+export interface ServedLogEntry {
+  problemId: string;
+  topic: Topic;
+  kind: string;
 }
 
 interface SessionDbRow {
@@ -1105,11 +1130,13 @@ interface SessionDbRow {
   lastTopic: string | null;
   lastReviewServed: number | null;
   lastSprinkleServed: number | null;
+  mode: string | null;
+  servedLog: string | null;
 }
 
 const insertSessionStmt = db.prepare(`
-  INSERT INTO sessions (id, language, createdAt, plan, served, lastTopic)
-  VALUES (?, ?, ?, ?, 0, NULL)
+  INSERT INTO sessions (id, language, createdAt, plan, served, lastTopic, mode, servedLog)
+  VALUES (?, ?, ?, ?, 0, NULL, ?, '[]')
 `);
 
 /**
@@ -1117,8 +1144,8 @@ const insertSessionStmt = db.prepare(`
  * on every `/next`, so flipping the global setting mid-sitting cannot hand the
  * player a problem in a language the session's plan was never built for.
  */
-export function createSession(language: Language, id: string, plan: SessionPlan): void {
-  insertSessionStmt.run(id, language, new Date().toISOString(), JSON.stringify(plan));
+export function createSession(language: Language, id: string, plan: SessionPlan, mode: string | null = null): void {
+  insertSessionStmt.run(id, language, new Date().toISOString(), JSON.stringify(plan), mode);
 }
 
 const getSessionStmt = db.prepare(`SELECT * FROM sessions WHERE id = ?`);
@@ -1142,14 +1169,27 @@ export function getSession(id: string): SessionRow | null {
     lastTopic: (row.lastTopic as Topic | null) ?? null,
     lastReviewServed: row.lastReviewServed ?? null,
     lastSprinkleServed: row.lastSprinkleServed ?? null,
+    mode: row.mode ?? null,
+    servedLog: parseServedLog(row.servedLog),
   };
+}
+
+function parseServedLog(raw: string | null): ServedLogEntry[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) ? (v as ServedLogEntry[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 const bumpSessionStmt = db.prepare(`
   UPDATE sessions
   SET served = served + 1, lastTopic = @lastTopic,
       lastReviewServed = CASE WHEN @review THEN served + 1 ELSE lastReviewServed END,
-      lastSprinkleServed = CASE WHEN @sprinkle THEN served + 1 ELSE lastSprinkleServed END
+      lastSprinkleServed = CASE WHEN @sprinkle THEN served + 1 ELSE lastSprinkleServed END,
+      servedLog = json_insert(COALESCE(servedLog, '[]'), '$[#]', json(@entry))
   WHERE id = @id
 `);
 
@@ -1159,8 +1199,15 @@ const bumpSessionStmt = db.prepare(`
  * scheduler's per-sitting review cap (reviewAllowed) and sprinkle cadence
  * (sprinkleDue) read those back.
  */
-export function bumpSession(id: string, lastTopic: Topic, review = false, sprinkle = false): void {
-  bumpSessionStmt.run({ lastTopic, review: review ? 1 : 0, sprinkle: sprinkle ? 1 : 0, id });
+export function bumpSession(
+  id: string,
+  lastTopic: Topic,
+  review = false,
+  sprinkle = false,
+  served?: { problemId: string; kind: string }
+): void {
+  const entry = JSON.stringify({ problemId: served?.problemId ?? '', topic: lastTopic, kind: served?.kind ?? '' });
+  bumpSessionStmt.run({ lastTopic, review: review ? 1 : 0, sprinkle: sprinkle ? 1 : 0, id, entry });
 }
 
 // -----------------------------------------------------------------------------
@@ -2211,6 +2258,116 @@ export function setSetting(key: string, value: unknown): void {
     value: JSON.stringify(value),
     updatedAt: new Date().toISOString(),
   });
+}
+
+// -----------------------------------------------------------------------------
+// Pick prefs — difficulty filter, pattern states, reviews on/off (shared/pick-prefs).
+// -----------------------------------------------------------------------------
+const firstTriesStmt = db.prepare(`
+  SELECT p.topic AS topic, p.difficulty AS difficulty, f.solved AS solved, f.hintsUsed AS hintsUsed
+  FROM (
+    SELECT a.*, ROW_NUMBER() OVER (PARTITION BY a.problemId ORDER BY a.createdAt) AS rn
+    FROM attempts a WHERE a.language = ?
+  ) f
+  JOIN problems p ON p.id = f.problemId
+  WHERE f.rn = 1
+  ORDER BY f.createdAt ASC
+`);
+
+interface FirstTryRow {
+  topic: string;
+  difficulty: string;
+  solved: number;
+  hintsUsed: number;
+}
+
+/** Per topic: different problems tried, and how many passed on their first submit (any hints). */
+export function getTopicHistory(language: Language): Map<Topic, TopicHistory> {
+  const out = new Map<Topic, TopicHistory>();
+  for (const r of firstTriesStmt.all(language) as FirstTryRow[]) {
+    const t = r.topic as Topic;
+    const h = out.get(t) ?? { tried: 0, firstTryPassed: 0 };
+    h.tried += 1;
+    if (r.solved === 1) h.firstTryPassed += 1;
+    out.set(t, h);
+  }
+  return out;
+}
+
+/**
+ * For a Learning pattern: each EASY problem's first submit, oldest first —
+ * true = passed with no hints. pick-prefs.readyToGraduate reads the tail.
+ */
+export function getLearningFirstTries(language: Language, topic: Topic): boolean[] {
+  return (firstTriesStmt.all(language) as FirstTryRow[])
+    .filter((r) => r.topic === topic && r.difficulty === 'easy')
+    .map((r) => r.solved === 1 && r.hintsUsed === 0);
+}
+
+/**
+ * The player's pick prefs: what they saved over DEFAULT_PICK_PREFS (their own
+ * assessment: core + next Grinding, DP and bit Later, Learning empty).
+ */
+export function getPickPrefs(): PickPrefs {
+  return normalizePickPrefs(getSetting<unknown>(PICK_PREFS_KEY), DEFAULT_PICK_PREFS);
+}
+
+/** Whether the stored prefs exist (false = still the history seed). */
+export function hasSavedPickPrefs(): boolean {
+  return getSetting<unknown>(PICK_PREFS_KEY) !== null;
+}
+
+export function setPickPrefs(prefs: PickPrefs): void {
+  setSetting(PICK_PREFS_KEY, prefs);
+}
+
+/**
+ * The earliest due review the player's prefs allow: none at all when reviews
+ * are off, and never one on a Later pattern or outside the difficulty filter.
+ * (A Learning pattern's review is allowed only at easy.)
+ */
+export function getFilteredDueReview(language: Language, prefs: PickPrefs): DueReview | null {
+  if (!prefs.includeReviews) return null;
+  for (const r of getDueReviews(language, 200)) {
+    if (!topicAllowed(prefs, r.topic)) continue;
+    const learning = prefs.patterns[r.topic] === 'learning';
+    if (learning ? r.difficulty !== 'easy' : !difficultyAllowed(prefs, r.difficulty)) continue;
+    const row = getReviewRow(r.problemId);
+    const q = reviewReasonStmt.get(r.problemId) as { reason: string } | undefined;
+    return {
+      problemId: r.problemId,
+      reason: q?.reason === 'hinted' ? 'hinted' : 'failed',
+      attempts: row?.attempts ?? 0,
+    };
+  }
+  return null;
+}
+const reviewReasonStmt = db.prepare(`SELECT reason FROM review_queue WHERE problemId = ?`);
+
+const recentTopicsStmt = db.prepare(`
+  SELECT p.topic AS topic, MAX(a.createdAt) AS at
+  FROM attempts a JOIN problems p ON p.id = a.problemId
+  WHERE a.language = ? AND a.createdAt >= ?
+  GROUP BY p.topic
+`);
+
+/** Topics with an attempt since `sinceIso` (Just grind avoids yesterday's patterns). */
+export function getTopicsSeenSince(language: Language, sinceIso: string): Set<Topic> {
+  return new Set((recentTopicsStmt.all(language, sinceIso) as Array<{ topic: string }>).map((r) => r.topic as Topic));
+}
+
+const sittingAttemptsStmt = db.prepare(`
+  SELECT solved, hintsUsed FROM attempts WHERE problemId = ? AND createdAt >= ? ORDER BY createdAt ASC
+`);
+
+/** How a problem went within a sitting: attempted at all, solved, and passed on the first submit with no hints. */
+export function getSittingResult(problemId: string, sinceIso: string): { attempted: boolean; solved: boolean; firstTry: boolean } {
+  const rows = sittingAttemptsStmt.all(problemId, sinceIso) as Array<{ solved: number; hintsUsed: number }>;
+  return {
+    attempted: rows.length > 0,
+    solved: rows.some((r) => r.solved === 1),
+    firstTry: rows.length > 0 && rows[0].solved === 1 && rows[0].hintsUsed === 0,
+  };
 }
 
 /** The settings key the active language lives under. */

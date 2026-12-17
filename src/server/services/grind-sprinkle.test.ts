@@ -7,6 +7,7 @@
 // throwaway DATA_DIR; the model and the sandbox are stubs that must not run.
 
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { DEFAULT_PICK_PREFS, allIn } from '../../shared/pick-prefs.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -63,6 +64,8 @@ function practise(topic: Topic, n: number): void {
 beforeEach(() => {
   for (const t of ['attempts', 'skill_state', 'problems', 'near_miss_holds']) db.db.prepare(`DELETE FROM ${t}`).run();
   mocks.generateProblem.mockClear();
+  // Nothing filtered: these tests are about ordering, not the pattern states.
+  db.setPickPrefs({ ...DEFAULT_PICK_PREFS, patterns: allIn('grinding') });
 });
 afterAll(() => {
   db.db.close();

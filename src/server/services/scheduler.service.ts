@@ -19,13 +19,25 @@ import {
   getCleanSolvesByTopic,
   getBankTitles,
   getRecentSolvedProblem,
-  getDueReview,
   getProblem,
-  getReviewDueCount,
   findUnusedProblem,
   getEasyExposure,
+  getFilteredDueReview,
+  getPickPrefs,
+  getTopicHistory,
   type SkillRow,
 } from './db.js';
+import {
+  clampDifficulty,
+  difficultyAllowed,
+  difficultyFor,
+  grindWeight,
+  grindingTopics,
+  learningTopics,
+  stateOf,
+  type PickPrefs,
+  type TopicHistory,
+} from '../../shared/pick-prefs.js';
 import { pickBreadth } from './breadth.compute.js';
 import {
   PREREQS,
@@ -95,6 +107,16 @@ export interface NextIntentOpts {
    * sprinkleDue). Omitted = false: only grind sittings sprinkle.
    */
   allowSprinkle?: boolean;
+  /**
+   * The player's pick prefs (difficulty filter, pattern states, reviews on/off).
+   * Omitted = read from settings: EVERY pick goes through them.
+   */
+  prefs?: PickPrefs;
+  /**
+   * Topics served earlier in this sitting, oldest first. The last one is never
+   * served again back-to-back; the ones before it are penalised (interleaving).
+   */
+  recentTopics?: readonly string[];
 }
 
 /**
@@ -265,7 +287,7 @@ function seedFrom(views: TopicView[], avoidTopic?: string): number {
 // -----------------------------------------------------------------------------
 // Candidate scoring
 // -----------------------------------------------------------------------------
-interface Candidate {
+export interface Candidate {
   kind: SchedulerIntentKind;
   topic: Topic;
   difficulty: Difficulty;
@@ -447,55 +469,148 @@ function toIntent(language: Language, c: Candidate): SchedulerIntent {
  */
 export function nextIntent(opts: NextIntentOpts): SchedulerIntent {
   const { language } = opts;
+  const prefs = opts.prefs ?? getPickPrefs();
+  const recent = recentOf(opts);
 
   // Retrieval loop: a due review item outranks normal scheduling — re-serve it
   // cold — unless the sitting's review cap says this slot is not a review's
-  // (reviewAllowed). (A review the player skipped is no longer due: the /next
-  // route snoozes it before calling this, which is what lets the pick move on.)
-  const due = opts.allowReview === false ? null : getDueReview(language);
+  // (reviewAllowed), or the player is on "fresh only", or it is on a pattern /
+  // difficulty they filtered out. (A review the player skipped is no longer
+  // due: the /next route snoozes it before calling this.)
+  const due = opts.allowReview === false ? null : getFilteredDueReview(language, prefs);
   if (due) {
     const p = getProblem(due.problemId);
-    if (p) {
-      return {
-        kind: 'review',
-        // From the PROBLEM, not from `language`. They agree today (getDueReview
-        // filters on exactly this), and if they ever stop agreeing the problem
-        // is the one telling the truth about which harness can run it.
-        language: p.language,
-        topic: p.topic,
-        difficulty: p.difficulty,
-        rationale: 'Review — you leaned on this before. Solve it cold, no hints.',
-        reviewProblemId: p.id,
-      };
-    }
+    if (p) return reviewIntent(p, due.reason);
     // Problem vanished (deleted) — fall through to normal scheduling.
   }
 
-  // Grind's sprinkle slot (sprinkleDue): an unseen easy from a quiet topic.
-  if (opts.allowSprinkle) return sprinkleIntent(language, opts.avoidTopic);
+  // Grind's sprinkle slot (sprinkleDue): a Learning pattern's easy, or else an
+  // unseen easy from a quiet Grinding pattern (only when easies are allowed).
+  if (opts.allowSprinkle && (learningTopics(prefs).length || difficultyAllowed(prefs, 'easy'))) {
+    return sprinkleIntent(language, opts.avoidTopic, prefs);
+  }
 
   const views = buildViews(language);
-  let candidates = buildCandidates(views, opts.plan, opts.dailyFocus, opts.missFocus);
-
-  // "Don't repeat the topic just served" guard — drop it unless it's all we have.
-  if (opts.avoidTopic) {
-    const filtered = candidates.filter((c) => c.topic !== opts.avoidTopic);
-    if (filtered.length) candidates = filtered;
-  }
+  const candidates = shapeCandidates(
+    withGrindingFallback(buildCandidates(views, opts.plan, opts.dailyFocus, opts.missFocus), views, prefs),
+    prefs,
+    recent,
+    getTopicHistory(language)
+  );
 
   if (candidates.length === 0) {
     // Absolute fallback — should only happen with a corrupt/empty tree.
+    const topic = grindingTopics(prefs).find((t) => t !== recent[recent.length - 1]) ?? grindingTopics(prefs)[0];
     return {
       kind: 'warm-up',
       language,
-      topic: FOUNDATIONAL_START,
-      difficulty: 'easy',
-      rationale: 'Warming up on the fundamentals.',
+      topic,
+      difficulty: clampDifficulty(prefs, 'easy'),
+      rationale: `Warming up on ${topicWords(topic)}.`,
     };
   }
 
   const rng = mulberry32(seedFrom(views, opts.avoidTopic));
   return toIntent(language, pickWeighted(candidates, rng));
+}
+
+/** avoidTopic + recentTopics folded into one oldest-first list. */
+function recentOf(opts: NextIntentOpts): string[] {
+  const recent = [...(opts.recentTopics ?? [])];
+  if (opts.avoidTopic && recent[recent.length - 1] !== opts.avoidTopic) recent.push(opts.avoidTopic);
+  return recent;
+}
+
+const REVIEW_WHY: Record<string, string> = {
+  failed: 'you missed it last time',
+  hinted: 'you needed a hint last time',
+};
+
+/** A labelled review: "Review — why it came back". The kind is always 'review'. */
+export function reviewIntent(
+  p: { id: string; language: Language; topic: Topic; difficulty: Difficulty },
+  reason: string
+): SchedulerIntent {
+  return {
+    kind: 'review',
+    // From the PROBLEM: it is the one telling the truth about which harness can run it.
+    language: p.language,
+    topic: p.topic,
+    difficulty: p.difficulty,
+    rationale: `Review — ${REVIEW_WHY[reason] ?? 'it is due again'}. Solve it cold, no hints.`,
+    reviewProblemId: p.id,
+  };
+}
+
+/**
+ * Every Grinding pattern gets at least one candidate, prerequisites or not: the
+ * player SAID they know it. One without a candidate from the ladder is served
+ * as a reinforce (practised) or a new pattern (never touched).
+ */
+function withGrindingFallback(cands: Candidate[], views: TopicView[], prefs: PickPrefs): Candidate[] {
+  const have = new Set(cands.map((c) => c.topic));
+  const out = [...cands];
+  for (const v of views) {
+    if (have.has(v.topic) || prefs.patterns[v.topic] !== 'grinding') continue;
+    out.push({
+      kind: v.attempts > 0 ? 'reinforce' : 'new-pattern',
+      topic: v.topic,
+      difficulty: v.currentDifficulty,
+      score: 0.9,
+      rationale: `More ${topicWords(v.topic)}, one of the patterns you are grinding.`,
+    });
+  }
+  return out;
+}
+
+/** Scores are capped here so one weak pattern cannot own the top-4 pool. */
+export const SCORE_CAP = 1.6;
+/** Penalty for each time a topic was served in the last RECENT_WINDOW picks. */
+export const RECENT_PENALTY = 0.6;
+export const RECENT_WINDOW = 3;
+
+/**
+ * Pure: candidates → what may actually be picked, under the player's prefs.
+ *   - only Grinding patterns (Learning ones come through the sprinkle slot at
+ *     easy; Later ones never);
+ *   - difficulty clamped to the filter;
+ *   - weakness weighting kept but CAPPED, then the player's own weighting
+ *     added ("next" patterns and shaky ones a bit more often);
+ *   - the topic just served is dropped outright (never back-to-back, unless it
+ *     is the only one left), and topics from the few picks before it are
+ *     penalised, so a sitting interleaves.
+ */
+export function shapeCandidates(
+  cands: readonly Candidate[],
+  prefs: PickPrefs,
+  recentTopics: readonly string[] = [],
+  history: Map<Topic, TopicHistory> = new Map()
+): Candidate[] {
+  let out = cands
+    .filter((c) => stateOf(prefs, c.topic) === 'grinding')
+    .map((c) => ({
+      ...c,
+      difficulty: clampDifficulty(prefs, c.difficulty),
+      score: Math.min(c.score, SCORE_CAP) + grindWeight(c.topic, history.get(c.topic)),
+    }));
+  const last = recentTopics[recentTopics.length - 1];
+  if (last) {
+    const kept = out.filter((c) => c.topic !== last);
+    if (kept.length) out = kept;
+  }
+  const window = recentTopics.slice(-RECENT_WINDOW);
+  out = out.map((c) => {
+    const n = window.filter((t) => t === c.topic).length;
+    return n ? { ...c, score: Math.max(0.05, c.score - n * RECENT_PENALTY) } : c;
+  });
+  // One candidate per topic (its best): otherwise a topic with three kinds
+  // takes three of the four slots in the weighted pool.
+  const best = new Map<Topic, Candidate>();
+  for (const c of out) {
+    const prev = best.get(c.topic);
+    if (!prev || c.score > prev.score) best.set(c.topic, c);
+  }
+  return [...best.values()];
 }
 
 /**
@@ -505,20 +620,18 @@ export function nextIntent(opts: NextIntentOpts): SchedulerIntent {
  * for (locked, or a cold start on a non-root) is served as a new pattern at
  * easy. Never a review and never a sprinkle — the player asked for this topic.
  */
-export function pinnedIntent(language: Language, topic: Topic): SchedulerIntent {
+export function pinnedIntent(language: Language, topic: Topic, prefs: PickPrefs = getPickPrefs()): SchedulerIntent {
   const best = buildCandidates(buildViews(language))
     .filter((c) => c.topic === topic)
     .sort((a, b) => b.score - a.score)[0];
-  return toIntent(
-    language,
-    best ?? {
-      kind: 'new-pattern',
-      topic,
-      difficulty: 'easy',
-      score: 1,
-      rationale: `New pattern: ${topic.replace(/-/g, ' ')} — the one you picked to practise.`,
-    }
-  );
+  const c: Candidate = best ?? {
+    kind: 'new-pattern',
+    topic,
+    difficulty: 'easy',
+    score: 1,
+    rationale: `New pattern: ${topic.replace(/-/g, ' ')} — the one you picked to practise.`,
+  };
+  return toIntent(language, { ...c, difficulty: difficultyFor(prefs, topic, c.difficulty) });
 }
 
 /**
@@ -528,8 +641,13 @@ export function pinnedIntent(language: Language, topic: Topic): SchedulerIntent 
  * warm-up's and never counts as Problem 2. Reuses an unused bank problem for the
  * slot when there is one (free); otherwise generates, gently, as a new pattern.
  */
-export function breadthIntent(language: Language, avoidTopic?: string | null): SchedulerIntent | null {
-  const views = buildViews(language);
+export function breadthIntent(
+  language: Language,
+  avoidTopic?: string | null,
+  prefs: PickPrefs = getPickPrefs()
+): SchedulerIntent | null {
+  // Breadth across the patterns the player is GRINDING only.
+  const views = buildViews(language).filter((v) => prefs.patterns[v.topic] === 'grinding');
   const clean = getCleanSolvesByTopic(language);
   const pick = pickBreadth(
     views.map((v) => ({
@@ -540,9 +658,10 @@ export function breadthIntent(language: Language, avoidTopic?: string | null): S
     avoidTopic
   );
   if (!pick) return null;
-  const banked = findUnusedProblem(language, pick.topic, pick.difficulty);
+  const difficulty = clampDifficulty(prefs, pick.difficulty);
+  const banked = findUnusedProblem(language, pick.topic, difficulty);
   const kind: SchedulerIntentKind = banked || pick.attempts > 0 ? 'reinforce' : 'new-pattern';
-  return toIntent(language, { kind, topic: pick.topic, difficulty: pick.difficulty, score: 1, rationale: pick.rationale });
+  return toIntent(language, { kind, topic: pick.topic, difficulty, score: 1, rationale: pick.rationale });
 }
 
 // -----------------------------------------------------------------------------
@@ -564,8 +683,12 @@ interface SprinklePick {
  * least-attempted topic overall, to be generated — the bank is free and
  * instant, generation is neither.
  */
-export function pickSprinkle(language: Language, avoidTopic?: string): SprinklePick {
-  const views = buildViews(language);
+export function pickSprinkle(language: Language, avoidTopic?: string, prefs: PickPrefs = getPickPrefs()): SprinklePick {
+  // A pattern being LEARNED takes the slot (one extra easy a sitting); with
+  // none, a quiet Grinding pattern does. Later patterns never.
+  const learning = learningTopics(prefs);
+  const pool = learning.length ? new Set<Topic>(learning) : new Set<Topic>(grindingTopics(prefs));
+  const views = buildViews(language).filter((v) => pool.has(v.topic));
   const exposure = getEasyExposure(language);
   const rank = (pool: TopicView[]): TopicView[] =>
     [...pool].sort(
@@ -586,20 +709,54 @@ export function pickSprinkle(language: Language, avoidTopic?: string): SprinkleP
 const topicWords = (t: Topic): string => t.replace(/-/g, ' ');
 
 /** The sprinkle as an intent. `getAdaptiveProblem` serves it bank-first. */
-export function sprinkleIntent(language: Language, avoidTopic?: string): SchedulerIntent {
-  const pick = pickSprinkle(language, avoidTopic);
+export function sprinkleIntent(language: Language, avoidTopic?: string, prefs: PickPrefs = getPickPrefs()): SchedulerIntent {
+  const pick = pickSprinkle(language, avoidTopic, prefs);
+  const learning = prefs.patterns[pick.topic] === 'learning';
   const intent: SchedulerIntent = {
     kind: 'sprinkle',
     language,
     topic: pick.topic,
     difficulty: 'easy',
-    rationale: `Something new: a quick easy from ${topicWords(pick.topic)} to keep things fresh.`,
+    rationale: learning
+      ? `Learning ${topicWords(pick.topic)}: an easy one to build the pattern.`
+      : `Something new: a quick easy from ${topicWords(pick.topic)} to keep things fresh.`,
   };
   if (!pick.banked) {
     const titles = getBankTitles(language, pick.topic);
     if (titles.length) intent.avoidTitles = titles;
   }
   return intent;
+}
+
+/** The per-topic views (tier score, last seen) — "Just grind" ranks over these. */
+export function topicViews(language: Language): TopicView[] {
+  return buildViews(language);
+}
+
+/**
+ * The intent for one "Just grind" step (just-grind.compute): a FRESH problem on
+ * the step's pattern — medium (clamped to the filter) for a Grinding step, easy
+ * for a Learning one. Served bank-first like every other intent.
+ */
+export function justStepIntent(
+  language: Language,
+  topic: Topic,
+  step: 'grind' | 'learn',
+  prefs: PickPrefs,
+  ordinal: number
+): SchedulerIntent {
+  const view = buildViews(language).find((v) => v.topic === topic);
+  const difficulty: Difficulty = step === 'learn' ? 'easy' : clampDifficulty(prefs, 'medium');
+  const banked = findUnusedProblem(language, topic, difficulty);
+  const kind: SchedulerIntentKind = banked || (view?.attempts ?? 0) > 0 ? 'reinforce' : 'new-pattern';
+  const words = topicWords(topic);
+  const rationale =
+    step === 'learn'
+      ? `Learning ${words}: an easy one to build the pattern. No hints, predict first.`
+      : ordinal === 0
+        ? `A fresh ${difficulty} from ${words}, your weakest grinding pattern right now. No hints, predict first.`
+        : `A fresh ${difficulty} from a different pattern: ${words}. No hints, predict first.`;
+  return toIntent(language, { kind, topic, difficulty, score: 1, rationale });
 }
 
 /**
@@ -609,19 +766,24 @@ export function sprinkleIntent(language: Language, avoidTopic?: string): Schedul
 export function peekUpNext(opts: NextIntentOpts): string {
   // A due review takes priority in the real pick, so surface it in the peek too
   // — under the same cap, or the peek promises a review /next will not serve.
-  if (opts.allowReview !== false && getReviewDueCount(opts.language) > 0) {
+  const prefs = opts.prefs ?? getPickPrefs();
+  if (opts.allowReview !== false && getFilteredDueReview(opts.language, prefs)) {
     return 'a review problem to solve cold';
   }
   // …then the sprinkle slot, exactly as nextIntent orders them.
-  if (opts.allowSprinkle) {
-    return `something new: a quick ${topicWords(pickSprinkle(opts.language, opts.avoidTopic).topic)} easy`;
+  if (opts.allowSprinkle && (learningTopics(prefs).length || difficultyAllowed(prefs, 'easy'))) {
+    const t = pickSprinkle(opts.language, opts.avoidTopic, prefs).topic;
+    return stateOf(prefs, t) === 'learning'
+      ? `learning ${topicWords(t)}: a quick easy`
+      : `something new: a quick ${topicWords(t)} easy`;
   }
   const views = buildViews(opts.language);
-  let candidates = buildCandidates(views, opts.plan, opts.dailyFocus, opts.missFocus);
-  if (opts.avoidTopic) {
-    const filtered = candidates.filter((c) => c.topic !== opts.avoidTopic);
-    if (filtered.length) candidates = filtered;
-  }
+  const candidates = shapeCandidates(
+    withGrindingFallback(buildCandidates(views, opts.plan, opts.dailyFocus, opts.missFocus), views, prefs),
+    prefs,
+    recentOf(opts),
+    getTopicHistory(opts.language)
+  );
   if (candidates.length === 0) return 'more practice';
   const top = [...candidates].sort((a, b) => b.score - a.score)[0];
   switch (top.kind) {

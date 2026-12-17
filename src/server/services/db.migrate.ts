@@ -450,6 +450,10 @@ export function migrate(db: Database, opts: MigrateOptions = {}): void {
         // at which the sitting's last unseen-easy sprinkle went out. NULL =
         // none yet — an old sitting simply becomes eligible on its next pick.
         addColumnIfMissing(db, 'sessions', 'lastSprinkleServed', 'INTEGER');
+        // "Just grind" guided sessions + the per-sitting served log (variety,
+        // the done summary). NULL on old sittings reads as open-ended / empty.
+        addColumnIfMissing(db, 'sessions', 'mode', 'TEXT');
+        addColumnIfMissing(db, 'sessions', 'servedLog', 'TEXT');
       }
       // Near-miss forgiveness (db.updateSkillOnAttempt): the topic's skill
       // numbers from just BEFORE a near miss reset them, held until we know
